@@ -50,6 +50,26 @@ not yet verified from here:
   public-domain commentaries as per-chapter JSON.
 - **CrossWire SWORD** module `MHC` (complete) / `MHCC` (concise).
 
+### CCEL book IDs (from the volume index)
+
+`scripts/ccel_henry_index.json` maps each of our book codes to CCEL's volume and
+book ID (`JHN` → volume 5, `John`, page `mhc5.John.i.html`), taken from CCEL's
+volume index, which marks the work Public Domain. Note CCEL reuses `Ez` for
+both Ezra (volume 2) and Ezekiel (volume 4), so the volume is part of the key.
+
+The index holds no commentary text. Any one of these, per volume, would let the
+importer run offline:
+
+1. **ThML/XML** (`mhc1.xml` … `mhc6.xml`). Preferred: it keeps chapter and
+   section `<div>`s and `<scripRef passage="…">` tags, so verse ranges and the
+   references inside Henry's prose come through as data.
+2. **Plain text** (`mhc1.txt` …). Workable: chapter and section headings parse
+   by pattern, but references in the prose must be re-detected with a regex.
+3. Saved HTML pages for a book (`mhc5.John.i.html`, `mhc5.John.ii.html`, …).
+
+Volume 5 (Matthew to John) is the natural first one, since the sample chips
+open in John.
+
 Target shape, per book:
 
 ```jsonc
