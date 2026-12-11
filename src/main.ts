@@ -3,6 +3,7 @@ import { buildLayout, hitVerse, verseCenter, CELL_W, type Layout } from "./layou
 import { Camera } from "./camera";
 import { Constellation, type CNode } from "./constellation";
 import { render, pickNode, type Scene } from "./render";
+import { loadHenryIndex, loadHenryBook, findSection, parseTarget, renderPara, type Henry, type Para } from "./henry";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $("map") as HTMLCanvasElement;
@@ -22,26 +23,29 @@ async function main() {
     log(`<span class="err">! ${(err as Error).message}</span>`);
     return;
   }
+  const henry = await loadHenryIndex(bible, `${import.meta.env.BASE_URL}data/`).catch(() => null);
   const t0 = performance.now();
   const L = buildLayout(bible);
   log(`<span class="ok">✓ KJV 1769</span>          ${bible.text.length.toLocaleString()} verses / ${bible.books.length} books`);
   log(`<span class="ok">✓ xref graph</span>        ${bible.xTarget.length.toLocaleString()} edges (OpenBible.info, votes ≥ 3)`);
   log(`<span class="ok">✓ codex layout</span>      ${Math.round(L.width)}×${Math.round(L.height)} world units in ${(performance.now() - t0).toFixed(0)} ms`);
-  log(`<span class="warn">… henry layer</span>       chapter slots mapped, text import pending`);
+  if (henry) log(`<span class="ok">✓ henry layer</span>       ${henry.heading.length.toLocaleString()} sections, Matthew Henry's Commentary (CCEL)`);
+  else log(`<span class="warn">… henry layer</span>       index missing, chapter brackets only`);
   log("> link established_");
   await new Promise((r) => setTimeout(r, reducedMotion ? 0 : 520));
   $("boot").classList.add("done");
-  start(bible, L);
+  start(bible, henry, L);
 }
 
-function start(bible: Bible, L: Layout) {
+function start(bible: Bible, henry: Henry | null, L: Layout) {
+  const base = `${import.meta.env.BASE_URL}data/`;
   const cam = new Camera();
   const con = new Constellation();
   const S: Scene = {
-    bible, L, cam, con,
+    bible, henry, L, cam, con,
     hoverVerse: -1, hoverNode: null, selectedVerse: -1, traceStart: 0,
     boot: performance.now(),
-    settings: { links: true, reducedMotion },
+    settings: { links: true, henry: true, reducedMotion },
   };
   let dpr = 1;
   let raf = 0;
@@ -125,9 +129,7 @@ function start(bible: Bible, L: Layout) {
     const book = bible.books[bible.bookOf[v]];
     $("d-ref").textContent = `${book.name.toUpperCase()} ${bible.chapterOf[v]}:${bible.verseOf[v]}`;
     $("d-text").innerHTML = escape(bible.text[v]).replace(/\[([^\]]+)\]/g, "<i>$1</i>");
-    $("d-henry").textContent =
-      `Henry's exposition of ${book.name} ${bible.chapterOf[v]} attaches here (amber bracket in the map gutter). ` +
-      `The commentary text isn't imported yet: see docs/DATA.md for the source and format.`;
+    showHenry(v);
     const path = con.path(n);
     const crumbs = $("d-path");
     crumbs.innerHTML = "";
@@ -155,6 +157,81 @@ function start(bible: Bible, L: Layout) {
     $("dossier").hidden = false;
     $("dossier").scrollTop = 0;
     setHash(`${book.code}-${bible.chapterOf[v]}-${bible.verseOf[v]}`);
+  }
+
+  // ---------- Matthew Henry ----------
+  let henryFor = -1;
+  function showHenry(v: number) {
+    const box = $("d-henry");
+    const range = $("d-hrange");
+    henryFor = v;
+    box.innerHTML = "";
+    range.textContent = "";
+    const k = henry ? henry.sectionOf[v] : -1;
+    if (!henry || k < 0) {
+      box.append(note("No commentary section covers this verse."));
+      return;
+    }
+    const book = bible.books[henry.bookOfSection[k]];
+    range.textContent = `// ${sectionLabel(k)}`;
+    box.append(note(`Loading Henry on ${book.name}…`));
+    loadHenryBook(base, book.code).then((hb) => {
+      if (henryFor !== v) return;
+      box.innerHTML = "";
+      const found = hb && findSection(bible, henry, hb, k);
+      if (!found) { box.append(note("Couldn't load the commentary for this book.")); return; }
+      const { chapter, section } = found;
+      const onRef = (targets: string[]) => {
+        const r = parseTarget(bible, targets[0]);
+        if (r) openAt(r[0]);
+      };
+      if (section.h) {
+        const h = document.createElement("h4");
+        h.textContent = section.h;
+        box.append(h);
+      }
+      const paras = section.p;
+      const FIRST = 3;
+      paras.slice(0, FIRST).forEach((p) => box.append(renderPara(p, onRef)));
+      if (paras.length > FIRST) {
+        const rest = document.createElement("div");
+        rest.hidden = true;
+        paras.slice(FIRST).forEach((p) => rest.append(renderPara(p, onRef)));
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "more";
+        more.textContent = `READ ALL ${paras.length} PARAGRAPHS`;
+        more.onclick = () => { rest.hidden = false; more.remove(); };
+        box.append(rest, more);
+      }
+      if (chapter.intro.length) box.append(details(`CHAPTER ${chapter.c} OVERVIEW`, chapter.intro, onRef));
+      if (hb.intro.length && bible.chapterOf[v] === 1) box.append(details(`INTRODUCTION TO ${book.name.toUpperCase()}`, hb.intro, onRef));
+      request();
+    });
+  }
+
+  function sectionLabel(k: number) {
+    const a = henry!.start[k], z = henry!.end[k];
+    const code = bible.books[bible.bookOf[a]].code;
+    if (a === z) return `${code} ${bible.chapterOf[a]}:${bible.verseOf[a]}`;
+    const tail = bible.chapterOf[a] === bible.chapterOf[z] ? `${bible.verseOf[z]}` : `${bible.chapterOf[z]}:${bible.verseOf[z]}`;
+    return `${code} ${bible.chapterOf[a]}:${bible.verseOf[a]}-${tail}`;
+  }
+
+  function details(title: string, paras: Para[], onRef: (t: string[]) => void) {
+    const d = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = title;
+    d.append(sum);
+    paras.forEach((p) => d.append(renderPara(p, onRef)));
+    return d;
+  }
+
+  function note(text: string) {
+    const p = document.createElement("p");
+    p.className = "note";
+    p.textContent = text;
+    return p;
   }
 
   $("d-close").onclick = closeAll;
@@ -241,7 +318,11 @@ function start(bible: Bible, L: Layout) {
       return;
     }
     const v = CELL_W * cam.scale >= 1.5 ? hitVerse(bible, L, cam.toWorldX(sx), cam.toWorldY(sy)) : -1;
-    if (v !== S.hoverVerse) { S.hoverVerse = v; S.traceStart = now; request(); }
+    if (v !== S.hoverVerse) {
+      S.hoverVerse = v; S.traceStart = now; request();
+      // fetch Henry's text for the book under the cursor so his citations can be traced
+      if (v >= 0 && henry && S.settings.henry && CELL_W * cam.scale >= 9) loadHenryBook(base, bible.books[bible.bookOf[v]].code).then(() => request());
+    }
   }
 
   function tap(sx: number, sy: number) {
@@ -303,6 +384,7 @@ function start(bible: Bible, L: Layout) {
     el.onclick = () => { el.classList.toggle("on"); fn(el.classList.contains("on")); request(); };
   };
   toggle("t-links", (on) => (S.settings.links = on));
+  toggle("t-henry", (on) => (S.settings.henry = on));
   toggle("t-scan", (on) => document.body.classList.toggle("noscan", !on));
   $("t-home").onclick = () => { closeAll(); cam.flyTo(home(), performance.now(), reducedMotion); request(); };
 

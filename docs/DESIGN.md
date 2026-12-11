@@ -52,8 +52,8 @@ Driven by `cellPx`, the on-screen width of one verse cell.
 | Level | cellPx | What draws |
 |---|---|---|
 | **L0 Canon** | < 2.5 | Each chapter row as one bar tinted by average heat. Large book codes. Book-to-book reference arcs (top 160 pairs by votes) with slow flowing dashes. |
-| **L1 Book** | 2.5–24 | Individual verse cells (heat colour), book headers, chapter numbers, amber commentary bracket per chapter in the gutter. Hover a cell to trace its references across the map. |
-| **L2 Chapter** | 24–90 | Verse numbers inside cells. |
+| **L1 Book** | 2.5–24 | Individual verse cells (heat colour), book headers, chapter numbers, amber commentary bracket per Henry section in the gutter (two alternating lanes; the hovered or selected section is lit and washed amber), with a notch before each section's first verse. Hover a cell to trace its references across the map, plus dotted amber traces from its Henry section to every verse he cites there (once that book's text has loaded). |
+| **L2 Chapter** | 24–90 | Verse numbers inside cells; Henry's section headings in the column gap left of each book. |
 | **L3 Verse** | ≥ 90 | Cells become text panes: reference, out-degree, KJV text with italics, heat stripe. |
 | **RX Recursive** | on select | Map dims to 22%; the selected verse grows a ring of its strongest references, each expandable into its own fan. |
 
@@ -103,10 +103,10 @@ Driven by `cellPx`, the on-screen width of one verse cell.
 
 ## Open design questions
 
-- Henry's sections are **verse ranges with headings**. Plan: amber brackets in
-  the gutter per section (not per chapter), and an amber "annotation" card that
-  can be expanded like a reference node, with Scripture references inside
-  Henry's prose becoming links into the same recursive tree.
+- Henry's sections now draw as gutter brackets, and his references are links in
+  the dossier that open the tapped verse's tree. Still open: an amber
+  "annotation" node in the recursive tree itself, so Henry's citations can be
+  expanded like cross references.
 - Whether recursive trees should be allowed to **branch from two places at once**
   (compare mode) or stay a single tree.
 - A WebGL path for L0/L1 if we later want every verse cell to animate at 60 fps on older phones.

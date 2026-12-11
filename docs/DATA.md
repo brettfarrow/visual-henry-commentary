@@ -4,7 +4,7 @@
 |---|---|---|---|
 | KJV text | [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases) `formats/json/KJV.json` (KJV 1769, from CrossWire SWORD) | KJV text is public domain in the US (Crown rights apply in the UK). Repo is MIT. | `public/data/kjv.txt`, one verse per line, 31,102 lines |
 | Cross references | [OpenBible.info cross references](https://www.openbible.info/labs/cross-references/), as redistributed in scrollmapper `formats/sqlite/extras/cross_references_*.db` | **CC BY**: attribution required (credited in the dossier and README) | `public/data/xref.b64.txt`, CSR graph (base64) |
-| Matthew Henry | **Not imported yet.** See below. | Commentary text (1708–1714) is public domain | planned: `public/data/henry/<CODE>.json` |
+| Matthew Henry | [CCEL](https://ccel.org/ccel/henry/mhc), *Commentary on the Whole Bible (Complete)*, ThML `mhc1.xml`…`mhc6.xml`, kept as downloaded in `sources/ccel/` | Henry's text (1708–1714) is public domain; CCEL's volume index marks the work Public Domain. The XML files carry a "Copyright Christian Classics Ethereal Library" comment for their digital edition, so check CCEL's terms before publishing the raw files. | `public/data/henry/index.json` + `public/data/henry/<CODE>.json` |
 
 Book order and codes: `public/data/books.json` (66 books, USFM-style codes, verse counts per chapter).
 
@@ -33,62 +33,68 @@ u8[E]    extra verses  (target range is target..target+extra)
 u8[E]    votes         (clipped to 255; edges sorted by votes desc per source)
 ```
 
-## Matthew Henry: status and candidate sources
+## Matthew Henry
 
-The build environment for this prototype couldn't reach the usual commentary
-hosts (ccel.org and bible.helloao.org were blocked by its network policy), so
-no Henry text is in this PR. The map already reserves the commentary layer
-(amber gutter brackets per chapter, the dossier section). Candidate sources,
-not yet verified from here:
+Source: CCEL's ThML edition, six volumes, downloaded 2026-12-11 and committed
+unchanged in `sources/ccel/` (≈58 MB). Rebuild the runtime files with:
 
-- **CCEL**, *Matthew Henry's Commentary on the Whole Bible (Complete)*, six
-  volumes as ThML/XML (`mhc1`…`mhc6`). Well structured: chapter intros, outline,
-  and expositions keyed to verse ranges, with `<scripRef>` tags for references
-  inside the prose (which would become links in the map). Check CCEL's terms for
-  reuse of their digitized files.
-- **HelloAO Free Use Bible API** (`bible.helloao.org`), which publishes several
-  public-domain commentaries as per-chapter JSON.
-- **CrossWire SWORD** module `MHC` (complete) / `MHCC` (concise).
+```bash
+python3 -I scripts/build_henry.py sources/ccel public/data
+```
 
-### CCEL book IDs (from the volume index)
+The importer walks each book's `<div1>` (CCEL book IDs from
+`scripts/ccel_henry_index.json`; volume is part of the key because CCEL uses
+`Ez` for both Ezra and Ezekiel), then each `Chapter N` `<div2>`:
 
-`scripts/ccel_henry_index.json` maps each of our book codes to CCEL's volume and
-book ID (`JHN` → volume 5, `John`, page `mhc5.John.i.html`), taken from CCEL's
-volume index, which marks the work Public Domain. Note CCEL reuses `Ez` for
-both Ezra (volume 2) and Ezekiel (volume 4), so the volume is part of the key.
+- `<p class="intro">` before the first section → the chapter overview
+- each `<div class="Commentary">` → one section. Its verse range comes from the
+  `<scripCom type="Commentary">` just before it (volume 4's div ids aren't
+  references), its heading from the `<h4>`. The KJV passage Henry prints at the
+  top (`<p class="passage">`) is dropped, since the map already has the text.
+- `<scripRef osisRef="…">` inside the prose → reference segments, validated
+  against KJV verse counts. Apocrypha references (Wisdom, Sirach, Maccabees…)
+  stay as plain text: 266 of 69,737 targets.
+- Book-level `Introduction` divs → the book introduction.
 
-The index holds no commentary text. Any one of these, per volume, would let the
-importer run offline:
+Result: 4,263 sections covering 31,101 of 31,102 verses, 27.5k paragraphs,
+65k references, 34.5M characters.
 
-1. **ThML/XML** (`mhc1.xml` … `mhc6.xml`). Preferred: it keeps chapter and
-   section `<div>`s and `<scripRef passage="…">` tags, so verse ranges and the
-   references inside Henry's prose come through as data.
-2. **Plain text** (`mhc1.txt` …). Workable: chapter and section headings parse
-   by pattern, but references in the prose must be re-detected with a regex.
-3. Saved HTML pages for a book (`mhc5.John.i.html`, `mhc5.John.ii.html`, …).
+CCEL fixes applied in the importer (it logs each one):
 
-Volume 5 (Matthew to John) is the natural first one, since the sample chips
-open in John.
+- 2 Chronicles 28–29: section refs name the previous chapter (`2Chr.27.1-5` for
+  28:1-5). Luke 16:19-31 is tagged `Luke.17.19-31`. Where a section's ref names a
+  different chapter from the div it sits in, the importer uses the div's chapter
+  and the verse numbers printed in the section's passage.
 
-Target shape, per book:
+### `henry/index.json` (loaded at boot, ~200 KB)
 
 ```jsonc
-// public/data/henry/JHN.json
+{ "source": "…", "books": { "JHN": [[1, 1, 1, 5, "The Divinity of Christ."], …] } }
+// [startChapter, startVerse, endChapter, endVerse, heading] per section, in order
+```
+
+The map draws one amber gutter bracket per section from this, with headings in
+the column gap at chapter zoom.
+
+### `henry/<CODE>.json` (fetched when a verse in that book is opened or hovered up close)
+
+```jsonc
 {
   "book": "JHN",
-  "chapters": {
-    "1": {
-      "intro": "…",
+  "intro": [para, …],                       // book introduction
+  "chapters": [
+    { "c": 1, "intro": [para, …],          // chapter overview
       "sections": [
-        { "from": 1, "to": 5, "heading": "…", "text": "…", "refs": ["GEN.1.1", "…"] }
-      ]
-    }
-  }
+        { "s": [1, 1], "e": [1, 5], "h": "The Divinity of Christ.", "p": [para, …] }
+      ] }
+  ]
 }
 ```
 
-Per-book files keep the first load small; the map fetches a book's commentary
-when you zoom into it.
+A `para` is a list of segments: `"plain text"`, `["i", text]`, `["b", text]`
+(Henry's transliterated Greek and Hebrew), or `["r", label, [target, …]]` where a
+target is `"JHN.1.1"` or `"JHN.1.1-1.5"`. The client builds DOM from these with
+`textContent`, never `innerHTML`. Book files run 20 KB (3 John) to 3.2 MB (Psalms).
 
 The **Treasury of Scripture Knowledge** (public domain) is a good second
 cross-reference set to layer under OpenBible's, also available as a SWORD module.

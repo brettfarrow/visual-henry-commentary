@@ -1,17 +1,19 @@
 import type { Bible } from "./data";
 import { refLabel, targetLabel, outDegree } from "./data";
 import type { Layout } from "./layout";
-import { CELL_W, CELL_H, PX, PY, GUTTER, HEADER, heatOf, verseCenter } from "./layout";
+import { CELL_W, CELL_H, PX, PY, GUTTER, HEADER, COL_GAP, heatOf, verseCenter } from "./layout";
+import { type Henry, henryBookIfReady, findSection, sectionTargets } from "./henry";
 import type { Camera } from "./camera";
 import type { CNode, Constellation } from "./constellation";
 import { CARD_W, CARD_H } from "./constellation";
 import { THEME, heat, rgba } from "./theme";
 import { wrapVerse, drawVerseText } from "./text";
 
-export interface Settings { links: boolean; reducedMotion: boolean }
+export interface Settings { links: boolean; henry: boolean; reducedMotion: boolean }
 
 export interface Scene {
   bible: Bible;
+  henry: Henry | null;
   L: Layout;
   cam: Camera;
   con: Constellation;
@@ -46,7 +48,10 @@ export function render(ctx: CanvasRenderingContext2D, S: Scene, now: number): bo
   drawMap(ctx, S, dim, bootT, now);
   const cellPx = CELL_W * cam.scale;
   if (!conActive && S.settings.links && cellPx < 7) animating = drawBookLinks(ctx, S, now, bootT) || animating;
-  if (!conActive && S.hoverVerse >= 0 && cellPx >= 1.5) animating = drawTraces(ctx, S, S.hoverVerse, now) || animating;
+  if (!conActive && S.hoverVerse >= 0 && cellPx >= 1.5) {
+    if (S.settings.henry) animating = drawHenryTraces(ctx, S, S.hoverVerse, now) || animating;
+    animating = drawTraces(ctx, S, S.hoverVerse, now) || animating;
+  }
   if (conActive) animating = drawConstellation(ctx, S, now) || animating;
   if (S.hoverVerse >= 0 && !conActive) drawReticle(ctx, S, S.hoverVerse);
   return animating;
@@ -137,34 +142,8 @@ function drawMap(ctx: CanvasRenderingContext2D, S: Scene, alpha: number, bootT: 
       }
     }
 
-    // gutter: chapter numbers + Henry commentary brackets (one per chapter)
-    if (PY * s >= 2) {
-      const chs = L.chapterY[b];
-      const chh = L.chapterH[b];
-      const gx = bx + (GUTTER - 6) * s;
-      ctx.strokeStyle = rgba(THEME.amberRGB, 0.55);
-      ctx.lineWidth = Math.max(1, Math.min(2, s * 0.6));
-      ctx.beginPath();
-      for (let c = 0; c < chs.length; c++) {
-        if (chs[c] > wy1 || chs[c] + chh[c] < wy0) continue;
-        const y0 = cam.toScreenY(chs[c]), y1 = cam.toScreenY(chs[c] + chh[c]);
-        const tick = Math.min(6, 3 * s);
-        ctx.moveTo(gx + tick, y0); ctx.lineTo(gx, y0); ctx.lineTo(gx, y1); ctx.lineTo(gx + tick, y1);
-      }
-      ctx.stroke();
-      if (PY * s >= 7) {
-        const fs = Math.min(PY * s * 0.75, 15);
-        ctx.font = `${fs}px ${THEME.mono}`;
-        ctx.fillStyle = THEME.inkDim;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "top";
-        for (let c = 0; c < chs.length; c++) {
-          if (chs[c] > wy1 || chs[c] + chh[c] < wy0) continue;
-          ctx.fillText(String(c + 1), gx - 4 * s, cam.toScreenY(chs[c]));
-        }
-        ctx.textAlign = "left";
-      }
-    }
+    // gutter: chapter numbers + Henry commentary brackets (one per section)
+    if (PY * s >= 2) drawGutter(ctx, S, b, bx, wy0, wy1);
   }
 
   for (let i = 0; i < HEAT_BUCKETS; i++) { ctx.fillStyle = bucketColors[i]; ctx.fill(paths[i]); }
@@ -200,6 +179,167 @@ function drawMap(ctx: CanvasRenderingContext2D, S: Scene, alpha: number, bootT: 
     ctx.textAlign = "left";
   }
   ctx.globalAlpha = 1;
+}
+
+/** The Henry section the reader is looking at: the hovered verse's, else the selected one's. */
+function activeSection(S: Scene): number {
+  const H = S.henry;
+  if (!H) return -1;
+  const v = S.hoverVerse >= 0 && !S.con.root ? S.hoverVerse : S.selectedVerse;
+  return v >= 0 ? H.sectionOf[v] : -1;
+}
+
+/** Chapter numbers and one amber bracket per Henry section, with headings in the column gap up close. */
+function drawGutter(ctx: CanvasRenderingContext2D, S: Scene, b: number, bx: number, wy0: number, wy1: number) {
+  const { L, cam } = S;
+  const s = cam.scale;
+  const H = S.henry;
+  const chs = L.chapterY[b];
+  const chh = L.chapterH[b];
+  const gx = bx + (GUTTER - 6) * s;
+  const tick = Math.min(6, 3 * s);
+  const active = activeSection(S);
+  const lw = Math.max(1, Math.min(2, s * 0.6));
+
+  if (H && H.bookFirst[b + 1] > H.bookFirst[b]) {
+    const k0 = H.bookFirst[b], k1 = H.bookFirst[b + 1];
+    // alternate two lanes so sections that meet mid-row stay distinct
+    const lanes = [new Path2D(), new Path2D()];
+    let activeBox: [number, number, number] | null = null;
+    for (let k = k0; k < k1; k++) {
+      const ya = L.vy[H.start[k]], yb = L.vy[H.end[k]] + CELL_H;
+      if (ya > wy1 || yb < wy0) continue;
+      const lane = (k - k0) & 1;
+      const x = gx - lane * Math.min(4, 2.2 * s);
+      const y0 = cam.toScreenY(ya) + 0.5, y1 = cam.toScreenY(yb) - 0.5;
+      if (k === active) { activeBox = [x, y0, y1]; continue; }
+      const p = lanes[lane];
+      p.moveTo(x + tick, y0); p.lineTo(x, y0); p.lineTo(x, y1); p.lineTo(x + tick * 0.5, y1);
+    }
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = rgba(THEME.amberRGB, 0.5);
+    ctx.stroke(lanes[0]);
+    ctx.strokeStyle = rgba(THEME.amberRGB, 0.32);
+    ctx.stroke(lanes[1]);
+    if (activeBox) {
+      const [x, y0, y1] = activeBox;
+      ctx.fillStyle = rgba(THEME.amberRGB, 0.08);
+      ctx.fillRect(x, y0, bx + L.books[b].w * s - x, y1 - y0);
+      ctx.strokeStyle = THEME.amber;
+      ctx.lineWidth = lw + 1;
+      ctx.beginPath();
+      ctx.moveTo(x + tick, y0); ctx.lineTo(x, y0); ctx.lineTo(x, y1); ctx.lineTo(x + tick, y1);
+      ctx.stroke();
+    }
+    // a notch before each section's first verse, where a boundary falls mid-row
+    const cellPx = CELL_W * s;
+    if (cellPx >= 5) {
+      ctx.fillStyle = rgba(THEME.amberRGB, 0.85);
+      for (let k = k0; k < k1; k++) {
+        const v = H.start[k];
+        const y = L.vy[v];
+        if (y > wy1 || y + CELL_H < wy0) continue;
+        const sx = cam.toScreenX(L.vx[v]);
+        if (sx < -10 || sx > cam.w) continue;
+        ctx.fillRect(sx - Math.max(1.5, (PX - CELL_W) * s * 0.55), cam.toScreenY(y), Math.max(1.5, s * 0.7), CELL_H * s);
+      }
+    }
+    // section headings in the gap to the left of the book
+    if (cellPx >= 24) {
+      const fs = Math.min(PY * s * 0.62, 12);
+      const maxW = (COL_GAP - 14) * s;
+      ctx.font = `${fs}px ${THEME.mono}`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "top";
+      for (let k = k0; k < k1; k++) {
+        const y = L.vy[H.start[k]];
+        if (y > wy1 || y + PY < wy0) continue;
+        const sy = cam.toScreenY(y);
+        ctx.fillStyle = k === active ? THEME.amber : rgba(THEME.amberRGB, 0.62);
+        ctx.fillText(fit(ctx, H.heading[k] || "§", maxW), bx - 8 * s, sy);
+      }
+      ctx.textAlign = "left";
+    }
+  } else {
+    // no commentary index: one bracket per chapter
+    ctx.strokeStyle = rgba(THEME.amberRGB, 0.55);
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let c = 0; c < chs.length; c++) {
+      if (chs[c] > wy1 || chs[c] + chh[c] < wy0) continue;
+      const y0 = cam.toScreenY(chs[c]), y1 = cam.toScreenY(chs[c] + chh[c]);
+      ctx.moveTo(gx + tick, y0); ctx.lineTo(gx, y0); ctx.lineTo(gx, y1); ctx.lineTo(gx + tick, y1);
+    }
+    ctx.stroke();
+  }
+
+  if (PY * s >= 7) {
+    const fs = Math.min(PY * s * 0.75, 15);
+    ctx.font = `${fs}px ${THEME.mono}`;
+    ctx.fillStyle = THEME.inkDim;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    for (let c = 0; c < chs.length; c++) {
+      if (chs[c] > wy1 || chs[c] + chh[c] < wy0) continue;
+      ctx.fillText(String(c + 1), gx - 7 * s, cam.toScreenY(chs[c]));
+    }
+    ctx.textAlign = "left";
+  }
+}
+
+function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (ctx.measureText(text.slice(0, m) + "…").width <= maxW) lo = m; else hi = m - 1;
+  }
+  return lo ? text.slice(0, lo).trimEnd() + "…" : "";
+}
+
+/** Amber traces from a Henry section to the verses he cites in it (once the book's text has loaded). */
+function drawHenryTraces(ctx: CanvasRenderingContext2D, S: Scene, src: number, now: number): boolean {
+  const { bible, L, cam, henry: H } = S;
+  if (!H) return false;
+  const k = H.sectionOf[src];
+  if (k < 0) return false;
+  const code = bible.books[H.bookOfSection[k]].code;
+  const book = henryBookIfReady(code);
+  if (!book) return false;
+  const found = findSection(bible, H, book, k);
+  if (!found) return false;
+  const targets = sectionTargets(bible, found.section).filter(([a]) => a < H.start[k] || a > H.end[k]).slice(0, 80);
+  if (!targets.length) return false;
+  // traces leave from the section's bracket in the gutter
+  const midV = H.start[k];
+  const x0 = cam.toScreenX(L.books[H.bookOfSection[k]].x + GUTTER - 6);
+  const y0 = cam.toScreenY((L.vy[midV] + L.vy[H.end[k]] + CELL_H) / 2);
+  let animating = false;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.setLineDash([1.5, 4]);
+  targets.forEach(([t], i) => {
+    const tt = S.settings.reducedMotion ? 1 : clamp01((now - S.traceStart - 120 - i * 10) / 420);
+    if (tt < 1) animating = true;
+    if (tt <= 0) return;
+    const [tx, ty] = verseCenter(L, t);
+    const x1 = cam.toScreenX(tx), y1 = cam.toScreenY(ty);
+    const c = quad(x0, y0, x1, y1, -0.14);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    let hx = x0, hy = y0;
+    for (let j = 1; j <= 24; j++) {
+      [hx, hy] = qpt((j / 24) * easeOut(tt), x0, y0, c.cx, c.cy, x1, y1);
+      ctx.lineTo(hx, hy);
+    }
+    ctx.strokeStyle = rgba(THEME.amberRGB, 0.5);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = THEME.amber;
+    ctx.fillRect(hx - 1.5, hy - 1.5, 3, 3);
+  });
+  ctx.restore();
+  return animating;
 }
 
 function drawVerseNumbers(ctx: CanvasRenderingContext2D, S: Scene, wy0: number, wy1: number, wx0: number, wx1: number) {
