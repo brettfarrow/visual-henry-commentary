@@ -3,7 +3,7 @@ import { buildLayout, hitVerse, verseCenter, CELL_W, type Layout } from "./layou
 import { Camera } from "./camera";
 import { Constellation, type CNode } from "./constellation";
 import { render, pickNode, type Scene } from "./render";
-import { loadHenryIndex, loadHenryBook, findSection, parseTarget, renderPara, type Henry, type Para } from "./henry";
+import { loadHenryIndex, loadHenryBook, henryBookIfReady, findSection, sectionTargets, parseTarget, renderPara, type Henry, type Para } from "./henry";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $("map") as HTMLCanvasElement;
@@ -99,20 +99,49 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   }
 
   // ---------- constellation + dossier ----------
+  // Henry's citations become amber branches of the tree, so a node waits for his
+  // text on its book before it expands (instant once the book has been fetched).
+  con.henryTargets = (v) => {
+    if (!henry || !S.settings.henry) return [];
+    const k = henry.sectionOf[v];
+    if (k < 0) return [];
+    const hb = henryBookIfReady(bible.books[henry.bookOfSection[k]].code);
+    const found = hb && findSection(bible, henry, hb, k);
+    if (!found) return [];
+    const out: number[] = [];
+    for (const [a] of sectionTargets(bible, found.section)) {
+      if (a >= henry.start[k] && a <= henry.end[k]) continue; // his own passage
+      if (!out.includes(a)) out.push(a);
+    }
+    return out;
+  };
+  let pending = 0;
+  function withHenry(v: number, fn: () => void) {
+    const k = henry && S.settings.henry ? henry.sectionOf[v] : -1;
+    const code = k >= 0 ? bible.books[henry!.bookOfSection[k]].code : "";
+    if (!code || henryBookIfReady(code)) { pending++; fn(); return; }
+    const token = ++pending;
+    loadHenryBook(base, code).then(() => { if (token === pending) fn(); });
+  }
+
   function openAt(v: number) {
-    const [x, y] = verseCenter(L, v);
-    S.selectedVerse = v;
-    S.hoverVerse = -1;
-    const root = con.open(bible, v, x, y, performance.now());
-    showDossier(root);
-    frame(con.bounds(root));
+    withHenry(v, () => {
+      const [x, y] = verseCenter(L, v);
+      S.selectedVerse = v;
+      S.hoverVerse = -1;
+      const root = con.open(bible, v, x, y, performance.now());
+      showDossier(root);
+      frame(con.bounds(root));
+    });
   }
 
   function focusNode(n: CNode) {
-    con.focus = n;
-    if (!n.expanded) con.expand(bible, n, performance.now());
-    showDossier(n);
-    frame(con.bounds(n));
+    withHenry(n.verse, () => {
+      con.focus = n;
+      if (!n.expanded) con.expand(bible, n, performance.now());
+      showDossier(n);
+      frame(con.bounds(n));
+    });
   }
 
   function closeAll() {
@@ -129,7 +158,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     const book = bible.books[bible.bookOf[v]];
     $("d-ref").textContent = `${book.name.toUpperCase()} ${bible.chapterOf[v]}:${bible.verseOf[v]}`;
     $("d-text").innerHTML = escape(bible.text[v]).replace(/\[([^\]]+)\]/g, "<i>$1</i>");
-    showHenry(v);
+    showHenry(v, n);
     const path = con.path(n);
     const crumbs = $("d-path");
     crumbs.innerHTML = "";
@@ -161,7 +190,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
 
   // ---------- Matthew Henry ----------
   let henryFor = -1;
-  function showHenry(v: number) {
+  function showHenry(v: number, node: CNode) {
     const box = $("d-henry");
     const range = $("d-hrange");
     henryFor = v;
@@ -183,7 +212,9 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
       const { chapter, section } = found;
       const onRef = (targets: string[]) => {
         const r = parseTarget(bible, targets[0]);
-        if (r) openAt(r[0]);
+        if (!r) return;
+        const child = node.children.find((c) => c.verse === r[0] && !c.dying);
+        if (child) focusNode(child); else openAt(r[0]);
       };
       if (section.h) {
         const h = document.createElement("h4");

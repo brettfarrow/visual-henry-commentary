@@ -10,12 +10,16 @@ export const CARD_H = 60;
 export const RING_R = 125;
 export const CHILD_SCALE = 0.45;
 export const MAX_CHILDREN = 10;
+/** Henry's citations per node; they sit on an outer arc so the two kinds stay apart */
+export const MAX_HENRY = 8;
+const HENRY_R = 1.6;
 const ROOT_SCALE = 1;
 
 export interface CNode {
   id: number;
   verse: number;
-  edge: number; // CSR edge index from parent (-1 for root)
+  edge: number; // CSR edge index from parent (-1 for root and Henry links)
+  kind: "x" | "h"; // reached by a cross reference (OpenBible) or by Matthew Henry citing it
   parent: CNode | null;
   children: CNode[];
   expanded: boolean;
@@ -33,9 +37,12 @@ export class Constellation {
   focus: CNode | null = null;
   closing = 0;
 
+  /** verses Henry cites in his comment on a verse, if his text for that book is loaded */
+  henryTargets: ((verse: number) => number[]) | null = null;
+
   open(bible: Bible, verse: number, x: number, y: number, now: number): CNode {
     this.root = {
-      id: nextId++, verse, edge: -1, parent: null, children: [], expanded: false, hidden: 0,
+      id: nextId++, verse, edge: -1, kind: "x", parent: null, children: [], expanded: false, hidden: 0,
       x, y, s: ROOT_SCALE, angle: -Math.PI / 2, depth: 0, born: now, dying: 0,
     };
     this.closing = 0;
@@ -56,6 +63,10 @@ export class Constellation {
     const edges: number[] = [];
     for (let e = a; e < z && edges.length < MAX_CHILDREN; e++) if (!ancestors.has(bible.xTarget[e])) edges.push(e);
     node.hidden = z - a - edges.length;
+    const xSet = new Set(edges.map((e) => bible.xTarget[e]));
+    const henry = (this.henryTargets?.(node.verse) ?? [])
+      .filter((v) => !ancestors.has(v) && !xSet.has(v) && v !== node.verse)
+      .slice(0, MAX_HENRY);
     const isRoot = node.parent === null;
     const n = edges.length;
     const fan = isRoot ? Math.PI * 2 : Math.min(Math.PI * 0.85, 0.36 * Math.max(1, n));
@@ -65,10 +76,24 @@ export class Constellation {
         ? node.angle + (i / n) * fan
         : node.angle - fan / 2 + (n === 1 ? fan / 2 : (i / (n - 1)) * fan);
       return {
-        id: nextId++, verse: bible.xTarget[e], edge: e, parent: node, children: [], expanded: false, hidden: 0,
+        id: nextId++, verse: bible.xTarget[e], edge: e, kind: "x" as const, parent: node, children: [], expanded: false, hidden: 0,
         x: node.x + Math.cos(ang) * r, y: node.y + Math.sin(ang) * r, s: node.s * CHILD_SCALE, angle: ang,
         depth: node.depth + 1, born: now + 60 + i * 55, dying: 0,
       };
+    });
+    // Henry's citations: an outer arc, offset half a step so they sit between the inner cards
+    const m = henry.length;
+    const hfan = isRoot ? Math.PI * 2 : Math.min(Math.PI * 0.85, 0.3 * Math.max(1, m));
+    const hr = r * HENRY_R;
+    henry.forEach((v, i) => {
+      const ang = isRoot
+        ? node.angle + ((i + 0.5) / m) * hfan
+        : node.angle - hfan / 2 + (m === 1 ? hfan / 2 : (i / (m - 1)) * hfan);
+      node.children.push({
+        id: nextId++, verse: v, edge: -1, kind: "h", parent: node, children: [], expanded: false, hidden: 0,
+        x: node.x + Math.cos(ang) * hr, y: node.y + Math.sin(ang) * hr, s: node.s * CHILD_SCALE, angle: ang,
+        depth: node.depth + 1, born: now + 140 + (n + i) * 45, dying: 0,
+      });
     });
   }
 

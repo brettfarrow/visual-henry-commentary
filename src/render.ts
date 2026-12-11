@@ -543,13 +543,16 @@ function drawConstellation(ctx: CanvasRenderingContext2D, S: Scene, now: number)
     const ex = x0 + (x1 - x0) * easeOut(t), ey = y0 + (y1 - y0) * easeOut(t);
     const onPath = focusPath.has(n.id);
     const lw = Math.max(0.6, Math.min(3, n.s * cam.scale * 0.06));
+    const kindRGB = n.kind === "h" ? THEME.amberRGB : THEME.signalRGB;
     ctx.globalAlpha = a;
-    ctx.strokeStyle = rgba(onPath ? THEME.cyanRGB : THEME.signalRGB, 0.18);
+    ctx.strokeStyle = rgba(onPath ? THEME.cyanRGB : kindRGB, 0.18);
     ctx.lineWidth = lw * 4;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.strokeStyle = onPath ? THEME.cyan : rgba(THEME.signalRGB, 0.85);
+    ctx.strokeStyle = onPath ? THEME.cyan : rgba(kindRGB, 0.85);
     ctx.lineWidth = lw;
+    if (n.kind === "h" && !onPath) ctx.setLineDash([lw * 3, lw * 2.5]);
     ctx.stroke();
+    ctx.setLineDash([]);
     if (t >= 1 && !S.settings.reducedMotion && n.depth <= (con.focus?.depth ?? 0) + 1) {
       const q = ((now / 1300 + n.id * 0.173) % 1);
       ctx.fillStyle = "#fff";
@@ -583,7 +586,7 @@ function drawConstellation(ctx: CanvasRenderingContext2D, S: Scene, now: number)
     if (r.x > cam.w || r.y > cam.h || r.x + r.w < 0 || r.y + r.h < 0) continue;
     ctx.globalAlpha = a;
     const isFocus = con.focus === n;
-    const color = isFocus ? THEME.cyanRGB : n.expanded ? THEME.cyanRGB : THEME.signalRGB;
+    const color = isFocus || n.expanded ? THEME.cyanRGB : n.kind === "h" ? THEME.amberRGB : THEME.signalRGB;
     if (r.w < 16) {
       ctx.fillStyle = rgba(color, 0.95);
       ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, Math.max(1.8, r.w / 5), 0, Math.PI * 2); ctx.fill();
@@ -621,7 +624,7 @@ function drawConstellation(ctx: CanvasRenderingContext2D, S: Scene, now: number)
     ctx.textAlign = "right";
     ctx.fillStyle = THEME.inkDim;
     ctx.font = `${fs * 0.8}px ${THEME.mono}`;
-    ctx.fillText(`D${n.depth} · ${outDegree(bible, n.verse)}↗`, r.x + r.w - fs * 0.5, r.y + hh / 2 + 1);
+    ctx.fillText(`${n.kind === "h" ? "MH · " : ""}D${n.depth} · ${outDegree(bible, n.verse)}↗`, r.x + r.w - fs * 0.5, r.y + hh / 2 + 1);
     ctx.textAlign = "left";
     // body
     const pad = r.w * 0.05;

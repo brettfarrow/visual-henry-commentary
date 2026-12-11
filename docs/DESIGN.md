@@ -72,6 +72,17 @@ Driven by `cellPx`, the on-screen width of one verse cell.
   the map, keeping the two spaces (semantic tree and canonical layout) connected.
 - **LOCATE ON MAP** collapses the tree and flies to the verse at L3 with its traces live.
 
+### Henry's citations in the tree
+
+Every expanded node also grows up to 8 **amber, dashed** branches on an outer
+arc (1.6× the ring radius, offset half a step from the magenta ones): the
+verses Matthew Henry cites in his section on that verse, in the order he first
+mentions them, skipping his own passage, the node's ancestors and anything the
+OpenBible ring already shows. Amber cards are marked `MH`. They expand like any
+other node, so you can follow Henry's own chain of references recursively. A
+node waits for its book's commentary file before expanding (instant after the
+first fetch). The HENRY toggle turns these branches and the map traces off.
+
 ## Animations
 
 | Moment | Motion | Duration |
@@ -103,10 +114,9 @@ Driven by `cellPx`, the on-screen width of one verse cell.
 
 ## Open design questions
 
-- Henry's sections now draw as gutter brackets, and his references are links in
-  the dossier that open the tapped verse's tree. Still open: an amber
-  "annotation" node in the recursive tree itself, so Henry's citations can be
-  expanded like cross references.
+- Henry's citations are now branches of the recursive tree (below). Still open:
+  ranking them per verse rather than per section, since Henry's sections can
+  cite 100+ verses and the tree shows the first 8 he mentions.
 - Whether recursive trees should be allowed to **branch from two places at once**
   (compare mode) or stay a single tree.
 - A WebGL path for L0/L1 if we later want every verse cell to animate at 60 fps on older phones.
