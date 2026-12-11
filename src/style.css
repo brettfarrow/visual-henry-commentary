@@ -90,6 +90,11 @@ body.noscan .fx { display: none; }
     clip-path: none; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .dossier[hidden] { transform: translateY(110%); }
   .hud-bottom .readout { font-size: 9.5px; }
+  .henry p { font-size: 16.5px; line-height: 1.6; margin-bottom: 12px; }
+  .henry p.note { font-size: 13px; }
+  .henry h4 { font-size: 18px; }
+  .henry h3 { font-size: 12px; }
+  .henry .more, .henry summary { font-size: 12.5px; padding: 8px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } .dossier { transition: none; } }
 .credit { font-size: 9.5px; color: var(--faint); margin: 16px 0 0; letter-spacing: .04em; }
