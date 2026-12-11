@@ -1,0 +1,330 @@
+import { loadBible, parseRef, refLabel, targetLabel, type Bible } from "./data";
+import { buildLayout, hitVerse, verseCenter, CELL_W, type Layout } from "./layout";
+import { Camera } from "./camera";
+import { Constellation, type CNode } from "./constellation";
+import { render, pickNode, type Scene } from "./render";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $("map") as HTMLCanvasElement;
+const ctx = canvas.getContext("2d", { alpha: false })!;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const bootLog = $("boot-log");
+const log = (html: string) => { bootLog.innerHTML += html + "\n"; };
+
+async function main() {
+  log("HENRY//CODEX  build 0.1  ::  cold boot");
+  log("> mount /data ...");
+  let bible: Bible;
+  try {
+    bible = await loadBible(`${import.meta.env.BASE_URL}data/`, (m) => log(`> ${m}`));
+  } catch (err) {
+    log(`<span class="err">! ${(err as Error).message}</span>`);
+    return;
+  }
+  const t0 = performance.now();
+  const L = buildLayout(bible);
+  log(`<span class="ok">✓ KJV 1769</span>          ${bible.text.length.toLocaleString()} verses / ${bible.books.length} books`);
+  log(`<span class="ok">✓ xref graph</span>        ${bible.xTarget.length.toLocaleString()} edges (OpenBible.info, votes ≥ 3)`);
+  log(`<span class="ok">✓ codex layout</span>      ${Math.round(L.width)}×${Math.round(L.height)} world units in ${(performance.now() - t0).toFixed(0)} ms`);
+  log(`<span class="warn">… henry layer</span>       chapter slots mapped, text import pending`);
+  log("> link established_");
+  await new Promise((r) => setTimeout(r, reducedMotion ? 0 : 520));
+  $("boot").classList.add("done");
+  start(bible, L);
+}
+
+function start(bible: Bible, L: Layout) {
+  const cam = new Camera();
+  const con = new Constellation();
+  const S: Scene = {
+    bible, L, cam, con,
+    hoverVerse: -1, hoverNode: null, selectedVerse: -1, traceStart: 0,
+    boot: performance.now(),
+    settings: { links: true, reducedMotion },
+  };
+  let dpr = 1;
+  let raf = 0;
+  const panelW = () => (window.innerWidth > 720 && !$("dossier").hidden ? Math.min(400, window.innerWidth * 0.4) + 32 : 0);
+  const panelH = () => (window.innerWidth <= 720 && !$("dossier").hidden ? window.innerHeight * 0.42 : 0);
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    cam.w = window.innerWidth; cam.h = window.innerHeight;
+    cam.minScale = Math.min(cam.w / L.width, cam.h / L.height) * 0.5;
+    request();
+  }
+
+  const home = () => cam.fit(-40, -40, L.width + 80, L.height + 80, 0.94);
+
+  /** frame a world box in the part of the screen the dossier doesn't cover */
+  function frame(b: { x: number; y: number; w: number; h: number }, pad = 0.86) {
+    const pw = panelW(), ph = panelH();
+    const availW = cam.w - pw, availH = cam.h - ph - 90;
+    const scale = Math.min((availW * pad) / b.w, (availH * pad) / b.h, cam.maxScale);
+    const cx = b.x + b.w / 2 + pw / 2 / scale;
+    const cy = b.y + b.h / 2 + (ph / 2 - 20) / scale;
+    cam.flyTo({ cx, cy, scale }, performance.now(), reducedMotion);
+    request();
+  }
+
+  // ---------- render loop (on demand) ----------
+  let frames = 0, fpsT = performance.now(), fps = 0;
+  function request() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now: number) {
+    raf = 0;
+    const flying = cam.tick(now);
+    con.sweep(now);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const animating = render(ctx, S, now);
+    frames++;
+    if (now - fpsT > 500) { fps = Math.round((frames * 1000) / (now - fpsT)); frames = 0; fpsT = now; }
+    readout();
+    if (flying || animating) request();
+  }
+
+  function readout() {
+    const cellPx = CELL_W * cam.scale;
+    const lod = con.root ? `RX  DEPTH ${con.focus?.depth ?? 0}` : cellPx < 2.5 ? "L0  CANON" : cellPx < 24 ? "L1  BOOK" : cellPx < 90 ? "L2  CHAPTER" : "L3  VERSE";
+    const center = hitVerse(bible, L, cam.cx, cam.cy);
+    $("readout").innerHTML =
+      `<b>${lod}</b>   ZOOM ${cam.scale.toFixed(cam.scale < 1 ? 3 : 1)}×   ${fps} FPS\n` +
+      `CENTER ${center >= 0 ? refLabel(bible, center) : "—"}   ${Math.round(cam.cx)}, ${Math.round(cam.cy)}`;
+  }
+
+  // ---------- constellation + dossier ----------
+  function openAt(v: number) {
+    const [x, y] = verseCenter(L, v);
+    S.selectedVerse = v;
+    S.hoverVerse = -1;
+    const root = con.open(bible, v, x, y, performance.now());
+    showDossier(root);
+    frame(con.bounds(root));
+  }
+
+  function focusNode(n: CNode) {
+    con.focus = n;
+    if (!n.expanded) con.expand(bible, n, performance.now());
+    showDossier(n);
+    frame(con.bounds(n));
+  }
+
+  function closeAll() {
+    con.close(performance.now());
+    S.hoverNode = null;
+    S.selectedVerse = -1;
+    $("dossier").hidden = true;
+    setHash("");
+    request();
+  }
+
+  function showDossier(n: CNode) {
+    const v = n.verse;
+    const book = bible.books[bible.bookOf[v]];
+    $("d-ref").textContent = `${book.name.toUpperCase()} ${bible.chapterOf[v]}:${bible.verseOf[v]}`;
+    $("d-text").innerHTML = escape(bible.text[v]).replace(/\[([^\]]+)\]/g, "<i>$1</i>");
+    $("d-henry").textContent =
+      `Henry's exposition of ${book.name} ${bible.chapterOf[v]} attaches here (amber bracket in the map gutter). ` +
+      `The commentary text isn't imported yet: see docs/DATA.md for the source and format.`;
+    const path = con.path(n);
+    const crumbs = $("d-path");
+    crumbs.innerHTML = "";
+    path.forEach((p, i) => {
+      if (i) crumbs.append(" › ");
+      const b = document.createElement("button");
+      b.textContent = refLabel(bible, p.verse);
+      b.onclick = () => focusNode(p);
+      crumbs.append(b);
+    });
+    const a = bible.xOffsets[v], z = bible.xOffsets[v + 1];
+    $("d-xcount").textContent = `// ${z - a}`;
+    const ol = $("d-xrefs");
+    ol.innerHTML = "";
+    for (let e = a; e < Math.min(z, a + 60); e++) {
+      const li = document.createElement("li");
+      const t = bible.xTarget[e];
+      li.innerHTML = `<span class="r">${targetLabel(bible, e)}<small>${bible.xVotes[e]} votes</small></span><span class="t">${escape(bible.text[t]).replace(/\[([^\]]+)\]/g, "<i>$1</i>")}</span>`;
+      li.onclick = () => {
+        const child = n.children.find((c) => c.edge === e && !c.dying);
+        if (child) focusNode(child); else openAt(t);
+      };
+      ol.append(li);
+    }
+    $("dossier").hidden = false;
+    $("dossier").scrollTop = 0;
+    setHash(`${book.code}-${bible.chapterOf[v]}-${bible.verseOf[v]}`);
+  }
+
+  $("d-close").onclick = closeAll;
+  $("d-locate").onclick = () => {
+    const v = con.focus?.verse ?? S.selectedVerse;
+    if (v < 0) return;
+    closeAll();
+    S.selectedVerse = v;
+    S.hoverVerse = v;
+    S.traceStart = performance.now() + 600;
+    const [x, y] = verseCenter(L, v);
+    const scale = 90 / CELL_W;
+    cam.flyTo({ cx: x, cy: y, scale }, performance.now(), reducedMotion);
+    request();
+  };
+
+  // ---------- input ----------
+  const pointers = new Map<number, { x: number; y: number }>();
+  let down: { x: number; y: number; moved: boolean; t: number } | null = null;
+  let pinch: { d: number; cx: number; cy: number } | null = null;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, moved: false, t: performance.now() };
+    if (pointers.size === 2) {
+      const [p, q] = [...pointers.values()];
+      pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), cx: (p.x + q.x) / 2, cy: (p.y + q.y) / 2 };
+      if (down) down.moved = true;
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) { hover(e.clientX, e.clientY); return; }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size >= 2) {
+      const [p, q] = [...pointers.values()];
+      const d = Math.hypot(p.x - q.x, p.y - q.y);
+      const cx = (p.x + q.x) / 2, cy = (p.y + q.y) / 2;
+      cam.panBy(cx - pinch.cx, cy - pinch.cy);
+      cam.zoomAt(cx, cy, d / pinch.d);
+      pinch = { d, cx, cy };
+      request();
+      return;
+    }
+    if (down) {
+      if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down.moved = true; canvas.classList.add("grab"); }
+      if (down.moved) { cam.panBy(e.clientX - prev.x, e.clientY - prev.y); request(); }
+    }
+  });
+
+  const end = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) {
+      canvas.classList.remove("grab");
+      if (down && !down.moved && e.type === "pointerup") tap(e.clientX, e.clientY);
+      down = null;
+    }
+  };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("pointerleave", () => { if (!pointers.size) { S.hoverVerse = con.root ? S.hoverVerse : -1; S.hoverNode = null; request(); } });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const k = e.ctrlKey ? 0.012 : 0.0016;
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    cam.zoomAt(e.clientX, e.clientY, Math.exp(-dy * k));
+    request();
+  }, { passive: false });
+
+  canvas.addEventListener("dblclick", (e) => {
+    cam.flyTo({ cx: cam.toWorldX(e.clientX), cy: cam.toWorldY(e.clientY), scale: cam.scale * 3 }, performance.now(), reducedMotion);
+    request();
+  });
+
+  function hover(sx: number, sy: number) {
+    const now = performance.now();
+    if (con.root) {
+      const n = pickNode(S, sx, sy, now);
+      if (n !== S.hoverNode) { S.hoverNode = n; canvas.style.cursor = n ? "pointer" : ""; request(); }
+      return;
+    }
+    const v = CELL_W * cam.scale >= 1.5 ? hitVerse(bible, L, cam.toWorldX(sx), cam.toWorldY(sy)) : -1;
+    if (v !== S.hoverVerse) { S.hoverVerse = v; S.traceStart = now; request(); }
+  }
+
+  function tap(sx: number, sy: number) {
+    const now = performance.now();
+    if (con.root) {
+      const n = pickNode(S, sx, sy, now);
+      if (!n) { closeAll(); return; }
+      if (n === con.focus && n.parent) {
+        con.collapse(n, now);
+        focusNode(n.parent);
+      } else focusNode(n);
+      return;
+    }
+    const wx = cam.toWorldX(sx), wy = cam.toWorldY(sy);
+    if (CELL_W * cam.scale < 4) {
+      const b = L.books.findIndex((r) => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h);
+      if (b >= 0) {
+        const r = L.books[b];
+        const h = Math.min(r.h, (r.w * cam.h) / cam.w);
+        cam.flyTo(cam.fit(r.x, r.y, r.w, h, 0.92), now, reducedMotion);
+        request();
+      }
+      return;
+    }
+    const v = hitVerse(bible, L, wx, wy);
+    if (v >= 0) openAt(v);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.key === "Escape") closeAll();
+    if (e.key === "/") { e.preventDefault(); $<HTMLInputElement>("q").focus(); }
+    if (e.key === "+" || e.key === "=") { cam.zoomAt(cam.w / 2, cam.h / 2, 1.4); request(); }
+    if (e.key === "-") { cam.zoomAt(cam.w / 2, cam.h / 2, 1 / 1.4); request(); }
+  });
+
+  // ---------- HUD ----------
+  $("goto").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $<HTMLInputElement>("q");
+    const v = parseRef(bible, input.value);
+    if (v === null) { input.style.color = "var(--signal)"; setTimeout(() => (input.style.color = ""), 600); return; }
+    input.blur();
+    if (con.root) { con.root = null; con.focus = null; }
+    openAt(v);
+  });
+
+  const chips = ["JHN 1:1", "GEN 1:1", "PSA 22:1", "ISA 53:5", "ROM 8:28", "REV 22:13"];
+  for (const c of chips) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = c;
+    b.onclick = () => { const v = parseRef(bible, c); if (v !== null) { con.root = null; openAt(v); } };
+    $("chips").append(b);
+  }
+
+  const toggle = (id: string, fn: (on: boolean) => void) => {
+    const el = $(id);
+    el.onclick = () => { el.classList.toggle("on"); fn(el.classList.contains("on")); request(); };
+  };
+  toggle("t-links", (on) => (S.settings.links = on));
+  toggle("t-scan", (on) => document.body.classList.toggle("noscan", !on));
+  $("t-home").onclick = () => { closeAll(); cam.flyTo(home(), performance.now(), reducedMotion); request(); };
+
+  window.addEventListener("resize", resize);
+  resize();
+  cam.set(home());
+
+  // deep link: #JHN.1.1
+  const m = location.hash.match(/^#([1-3]?[A-Z]{2,3})[.-](\d+)[.-](\d+)$/i);
+  if (m) {
+    const v = parseRef(bible, `${m[1]} ${m[2]}:${m[3]}`);
+    if (v !== null) setTimeout(() => openAt(v), reducedMotion ? 0 : 900);
+  }
+  request();
+}
+
+function setHash(h: string) {
+  try { history.replaceState(null, "", h ? `#${h}` : location.pathname + location.search); } catch { /* sandboxed viewers may refuse */ }
+}
+
+function escape(s: string) {
+  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+}
+
+main();
