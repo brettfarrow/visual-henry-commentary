@@ -202,6 +202,11 @@ def passage_span(div):
     p = next((x for x in div.iter("p") if x.get("class") == "passage"), None)
     if p is None:
         return None
+    return passage_numbers(p)
+
+
+def passage_numbers(p):
+    """First and last verse numbers printed in one KJV passage paragraph."""
     text = ws("".join(p.itertext())).strip()
     m = re.match(r"^(\d{1,3}) ", text)
     if not m:
@@ -263,17 +268,73 @@ def build_book(code, div1):
                     if span and span[1] <= n:
                         print(f"  ~ {code} {title}: section ref {ref!r} read as {chap['c']}:{span[0]}-{span[1]}", file=sys.stderr)
                         rr = (code, chap["c"], span[0], chap["c"], span[1])
-                h4 = el.find("h4")
-                heading = ws("".join(h4.itertext())).strip() if h4 is not None else ""
-                sec = {"s": [rr[1], rr[2]], "e": [rr[3], rr[4]], "h": heading, "p": paras_in(el)}
-                chap["sections"].append(sec)
-                STATS["sections"] += 1
+                for sec in split_section(el, rr):
+                    chap["sections"].append(sec)
+                    STATS["sections"] += 1
                 last_ref = None
             elif el.tag == "div":
                 target = chap["sections"][-1]["p"] if chap["sections"] else chap["intro"]
                 target.extend(paras_in(el))
+        chap["sections"] = fold_empty_sections(code, chap["c"], chap["sections"])
         book["chapters"].append(chap)
     return book
+
+
+def split_section(el, rr):
+    """One CCEL Commentary div as one or more sections.
+
+    CCEL now and then prints a later verse inside an earlier verse's div with no tag of
+    its own (Prov 11:20 sits in the 11:19 div, under its own heading). A passage
+    paragraph that starts after the div's last verse opens a new section there, and the
+    heading just before it moves with it.
+    """
+    kids = list(el)
+    cuts = []
+    for i, k in enumerate(kids):
+        if k.tag == "p" and k.get("class") == "passage":
+            span = passage_numbers(k)
+            if span and span[0] > rr[4] and span[1] <= VCOUNT[rr[0]][rr[3] - 1]:
+                start = i
+                while start > 0 and kids[start - 1].tag == "h4":
+                    start -= 1
+                cuts.append((start, span))
+    parts = []
+    bounds = [0] + [c[0] for c in cuts] + [len(kids)]
+    spans = [(rr[2], rr[4])] + [c[1] for c in cuts]
+    for j, (a, b) in enumerate(zip(bounds, bounds[1:])):
+        seg = kids[a:b]
+        h4 = next((k for k in seg if k.tag == "h4"), None)
+        heading = ws("".join(h4.itertext())).strip() if h4 is not None else ""
+        lo, hi = spans[j]
+        start = [rr[1], lo] if j else [rr[1], rr[2]]
+        end = [rr[3], hi] if j else [rr[3], rr[4]]
+        parts.append({"s": start, "e": end, "h": heading, "p": paras_in(seg)})
+        if j:
+            print(f"  ~ {rr[0]} {rr[1]}:{lo}-{hi}: split out of the {rr[1]}:{rr[2]} section", file=sys.stderr)
+    return parts
+
+
+def fold_empty_sections(code, c, sections):
+    """Drop CCEL's empty sections (no heading, no text).
+
+    An empty one at the start of a book (Jude, Obadiah, Philemon, 2 and 3 John) sits on
+    verse 1 ahead of the real comment. An empty one that runs up to the next section
+    (Gen 19:15-23 before 19:24-25) means Henry comments on those verses in that next
+    section, so the next section starts earlier instead.
+    """
+    out = []
+    for i, sec in enumerate(sections):
+        if sec["p"] or sec["h"]:
+            out.append(sec)
+            continue
+        nxt = sections[i + 1] if i + 1 < len(sections) else None
+        if nxt and nxt["s"][0] == sec["e"][0] and nxt["s"][1] <= sec["e"][1] + 1:
+            if sec["s"] < nxt["s"]:
+                nxt["s"] = list(sec["s"])
+            print(f"  ~ {code} {c}: empty section {sec['s']}-{sec['e']} folded into the next", file=sys.stderr)
+            continue
+        out.append(sec)
+    return out
 
 
 def main():
