@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#04060b" />
+  <title>HENRY//CODEX — a cross-reference map of Scripture</title>
+  <meta name="claude:search" content="A zoomable canvas map of the whole King James Bible drawn as a glowing terminal display. Zoom from all 66 books down to verse text, trace cross references as magenta lines across the map, and expand any reference recursively into a shrinking tree. A visual companion to Matthew Henry's commentary, like a hypertext Bible explorer or a network graph of Scripture." />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="map" aria-label="Zoomable map of the King James Bible with cross references"></canvas>
+  <div class="fx" aria-hidden="true"></div>
+
+  <header class="hud hud-top">
+    <div class="brand">
+      <div class="logo">HENRY<span>//</span>CODEX<i class="cursor"></i></div>
+      <div class="sub">KJV · cross references · Matthew Henry layer</div>
+    </div>
+    <form id="goto" class="goto" autocomplete="off">
+      <label for="q">GOTO&nbsp;›</label>
+      <input id="q" placeholder="John 1:1" spellcheck="false" />
+    </form>
+  </header>
+
+  <nav class="hud chips" id="chips"></nav>
+
+  <footer class="hud hud-bottom">
+    <div id="readout" class="readout"></div>
+    <div class="toggles">
+      <button id="t-links" class="on" type="button">LINKS</button>
+      <button id="t-henry" class="on" type="button">HENRY</button>
+      <button id="t-scan" class="on" type="button">SCAN</button>
+      <button id="t-home" type="button">HOME</button>
+    </div>
+  </footer>
+
+  <aside id="dossier" class="dossier" aria-live="polite" hidden>
+    <div class="d-head">
+      <div id="d-path" class="d-path"></div>
+      <button id="d-close" class="d-close" type="button" aria-label="Close">×</button>
+    </div>
+    <h2 id="d-ref"></h2>
+    <p id="d-text" class="kjv"></p>
+    <section class="henry">
+      <h3>MATTHEW HENRY <span id="d-hrange"></span></h3>
+      <div id="d-henry"></div>
+    </section>
+    <h3 class="d-xh">CROSS REFERENCES <span id="d-xcount"></span></h3>
+    <ol id="d-xrefs" class="xrefs"></ol>
+    <div class="d-actions">
+      <button id="d-locate" type="button">LOCATE ON MAP</button>
+    </div>
+    <p class="credit">KJV 1769, public domain. Cross references from <a href="https://www.openbible.info/labs/cross-references/" target="_blank" rel="noopener">OpenBible.info</a>, CC BY. Matthew Henry's <i>Commentary on the Whole Bible</i> (1708–1714), from the <a href="https://ccel.org/ccel/henry/mhc" target="_blank" rel="noopener">Christian Classics Ethereal Library</a> edition.</p>
+  </aside>
+
+  <div id="boot" class="boot"><pre id="boot-log"></pre></div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
