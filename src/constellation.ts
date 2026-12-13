@@ -23,6 +23,8 @@ export interface CNode {
   parent: CNode | null;
   children: CNode[];
   expanded: boolean;
+  /** Henry's branches are in (false while his text for the verse's book is still downloading) */
+  henryDone: boolean;
   hidden: number; // references not shown in the fan
   x: number; y: number; s: number; angle: number;
   depth: number;
@@ -37,14 +39,14 @@ export class Constellation {
   focus: CNode | null = null;
   closing = 0;
 
-  /** verses Henry cites in his comment on a verse, if his text for that book is loaded */
-  henryTargets: ((verse: number) => number[]) | null = null;
+  /** verses Henry cites in his comment on a verse; null while his text for that book is still loading */
+  henryTargets: ((verse: number) => number[] | null) | null = null;
   /** when false, cards grow only Henry's branches, no OpenBible cross references */
   showXrefs = true;
 
   open(bible: Bible, verse: number, x: number, y: number, now: number): CNode {
     this.root = {
-      id: nextId++, verse, edge: -1, kind: "x", parent: null, children: [], expanded: false, hidden: 0,
+      id: nextId++, verse, edge: -1, kind: "x", parent: null, children: [], expanded: false, henryDone: false, hidden: 0,
       x, y, s: ROOT_SCALE, angle: -Math.PI / 2, depth: 0, born: now, dying: 0,
     };
     this.closing = 0;
@@ -65,10 +67,6 @@ export class Constellation {
     const edges: number[] = [];
     if (this.showXrefs) for (let e = a; e < z && edges.length < MAX_CHILDREN; e++) if (!ancestors.has(bible.xTarget[e])) edges.push(e);
     node.hidden = this.showXrefs ? z - a - edges.length : 0;
-    const xSet = new Set(edges.map((e) => bible.xTarget[e]));
-    const henry = (this.henryTargets?.(node.verse) ?? [])
-      .filter((v) => !ancestors.has(v) && !xSet.has(v) && v !== node.verse)
-      .slice(0, MAX_HENRY);
     const isRoot = node.parent === null;
     const n = edges.length;
     const fan = isRoot ? Math.PI * 2 : Math.min(Math.PI * 0.85, 0.36 * Math.max(1, n));
@@ -78,12 +76,29 @@ export class Constellation {
         ? node.angle + (i / n) * fan
         : node.angle - fan / 2 + (n === 1 ? fan / 2 : (i / (n - 1)) * fan);
       return {
-        id: nextId++, verse: bible.xTarget[e], edge: e, kind: "x" as const, parent: node, children: [], expanded: false, hidden: 0,
+        id: nextId++, verse: bible.xTarget[e], edge: e, kind: "x" as const, parent: node, children: [], expanded: false, henryDone: false, hidden: 0,
         x: node.x + Math.cos(ang) * r, y: node.y + Math.sin(ang) * r, s: node.s * CHILD_SCALE, angle: ang,
         depth: node.depth + 1, born: now + 60 + i * 55, dying: 0,
       };
     });
-    // Henry's citations: an outer arc, offset half a step so they sit between the inner cards
+    node.henryDone = false;
+    this.growHenry(node, now);
+  }
+
+  /** Henry's citations: an outer arc, offset half a step so they sit between the inner cards.
+   *  Returns false while his text for the verse's book hasn't arrived; call again once it has. */
+  growHenry(node: CNode, now: number): boolean {
+    if (node.henryDone) return true;
+    const targets = this.henryTargets ? this.henryTargets(node.verse) : [];
+    if (targets === null) return false;
+    node.henryDone = true;
+    const ancestors = new Set<number>();
+    for (let p: CNode | null = node; p; p = p.parent) ancestors.add(p.verse);
+    const xSet = new Set(node.children.filter((c) => c.kind === "x").map((c) => c.verse));
+    const henry = targets.filter((v) => !ancestors.has(v) && !xSet.has(v) && v !== node.verse).slice(0, MAX_HENRY);
+    const isRoot = node.parent === null;
+    const n = node.children.filter((c) => c.kind === "x").length;
+    const r = RING_R * node.s;
     const m = henry.length;
     const hfan = isRoot ? Math.PI * 2 : Math.min(Math.PI * 0.85, 0.3 * Math.max(1, m));
     const hr = r * HENRY_R;
@@ -92,11 +107,23 @@ export class Constellation {
         ? node.angle + ((i + 0.5) / m) * hfan
         : node.angle - hfan / 2 + (m === 1 ? hfan / 2 : (i / (m - 1)) * hfan);
       node.children.push({
-        id: nextId++, verse: v, edge: -1, kind: "h", parent: node, children: [], expanded: false, hidden: 0,
+        id: nextId++, verse: v, edge: -1, kind: "h", parent: node, children: [], expanded: false, henryDone: false, hidden: 0,
         x: node.x + Math.cos(ang) * hr, y: node.y + Math.sin(ang) * hr, s: node.s * CHILD_SCALE, angle: ang,
         depth: node.depth + 1, born: now + 140 + (n + i) * 45, dying: 0,
       });
     });
+    return true;
+  }
+
+  /** grow Henry's branches on every open card that was waiting for his text; true if any grew */
+  growPendingHenry(now: number): boolean {
+    let grew = false;
+    for (const n of this.walk()) {
+      if (!n.expanded || n.dying || n.henryDone) continue;
+      const before = n.children.length;
+      if (this.growHenry(n, now) && n.children.length > before) grew = true;
+    }
+    return grew;
   }
 
   collapse(node: CNode, now: number) {

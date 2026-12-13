@@ -35,15 +35,16 @@ export function isCovered(L: Layout, cam: Camera, box: Box): boolean {
  * The home view: the whole canon, framed in whichever part of the screen beside or
  * below the chip buttons gives the larger map, so the chips never sit on a book there.
  */
-export function homeView(L: Layout, cam: Camera, box: Box | null): View {
+export function homeView(L: Layout, cam: Camera, box: Box | null, floor = cam.h): View {
+  // floor: the screen y where the bottom buttons start; the map stays above it
   const x = -40, y = -40, W = L.width + 80, H = L.height + 80, pad = 0.94;
   const areas = box
     ? [
-        { x: box.right + 12, y: 0, w: cam.w - box.right - 12, h: cam.h }, // right of the chips
-        { x: 0, y: box.bottom + 10, w: cam.w, h: cam.h - box.bottom - 10 }, // below them
+        { x: box.right + 12, y: 0, w: cam.w - box.right - 12, h: floor }, // right of the chips
+        { x: 0, y: box.bottom + 10, w: cam.w, h: floor - box.bottom - 10 }, // below them
       ].filter((a) => a.w > 0 && a.h > 0)
     : [];
-  if (!areas.length) areas.push({ x: 0, y: 0, w: cam.w, h: cam.h });
+  if (!areas.length) areas.push({ x: 0, y: 0, w: cam.w, h: floor });
   let best: View | null = null;
   for (const a of areas) {
     const scale = Math.max(cam.minScale, Math.min((a.w * pad) / W, (a.h * pad) / H, cam.maxScale));

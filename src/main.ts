@@ -1,6 +1,6 @@
 import { loadBible, parseRef, refLabel, targetLabel, type Bible } from "./data";
 import { buttonsBox, homeView, isCovered, type Box } from "./chipcover";
-import { buildLayout, hitVerse, verseCenter, CELL_W, type Layout } from "./layout";
+import { buildLayout, hitVerse, verseCenter, CELL_W, PY, type Layout } from "./layout";
 import { Camera } from "./camera";
 import { Constellation, type CNode } from "./constellation";
 import { render, pickNode, type Scene } from "./render";
@@ -10,6 +10,10 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const canvas = $("map") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d", { alpha: false })!;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** on touch, a tap selects a verse only once rows are at least this far apart on screen (CSS px) */
+const TOUCH_ROW_PX = 18;
+/** ...otherwise it zooms in until they are this far apart */
+const TOUCH_ZOOM_PX = 26;
 
 const bootLog = $("boot-log");
 const log = (html: string) => { bootLog.innerHTML += html + "\n"; };
@@ -67,15 +71,23 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   }
 
   /** the whole canon, framed beside or below the suggested-verse chips so they stay clear */
-  const home = () => homeView(L, cam, buttonsBox($("chips")));
+  const home = () => homeView(L, cam, buttonsBox($("chips")), bottomBarTop());
+  /** where the bottom buttons begin; on a phone they take a full-width row, so framing keeps above them */
+  const bottomBarTop = () => {
+    if (window.innerWidth > 720) return cam.h;
+    const r = $("t-home").parentElement!.getBoundingClientRect();
+    return r.height ? r.top - 8 : cam.h;
+  };
 
   /** frame a world box in the part of the screen the dossier doesn't cover */
   function frame(b: { x: number; y: number; w: number; h: number }, pad = 0.86) {
     const pw = panelW(), ph = panelH();
+    // on a phone the dossier covers the bottom bar, so only the top bar (about 72px) is in the way
+    const top = window.innerWidth <= 720 && ph ? 72 : 40;
     const availW = cam.w - pw, availH = cam.h - ph - 90;
     const scale = Math.min((availW * pad) / b.w, (availH * pad) / b.h, cam.maxScale);
     const cx = b.x + b.w / 2 + pw / 2 / scale;
-    const cy = b.y + b.h / 2 + (ph / 2 - 20) / scale;
+    const cy = b.y + b.h / 2 + (ph / 2 - top / 2) / scale;
     cam.flyTo({ cx, cy, scale }, performance.now(), reducedMotion);
     request();
   }
@@ -117,14 +129,16 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   }
 
   // ---------- constellation + dossier ----------
-  // Henry's citations become amber branches of the tree, so a node waits for his
-  // text on its book before it expands (instant once the book has been fetched).
+  // Henry's citations become amber branches of the tree. A card opens at once with
+  // its cross references; his branches grow in when his text on that book arrives
+  // (Psalms is 3 MB, which takes a few seconds on a phone).
   con.henryTargets = (v) => {
     if (!henry || !S.settings.henry) return [];
     const k = henry.sectionOf[v];
     if (k < 0) return [];
     const hb = henryBookIfReady(bible.books[henry.bookOfSection[k]].code);
-    const found = hb && findSection(bible, henry, hb, k);
+    if (!hb) return null;
+    const found = findSection(bible, henry, hb, k);
     if (!found) return [];
     const out: number[] = [];
     for (const [a] of sectionTargets(bible, found.section)) {
@@ -133,13 +147,17 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     }
     return out;
   };
-  let pending = 0;
+  /** Run fn now; if Henry's text for v's book is still on its way, grow his branches when it lands. */
   function withHenry(v: number, fn: () => void) {
+    fn();
     const k = henry && S.settings.henry ? henry.sectionOf[v] : -1;
     const code = k >= 0 ? bible.books[henry!.bookOfSection[k]].code : "";
-    if (!code || henryBookIfReady(code)) { pending++; fn(); return; }
-    const token = ++pending;
-    loadHenryBook(base, code).then(() => { if (token === pending) fn(); });
+    if (!code || henryBookIfReady(code)) return;
+    loadHenryBook(base, code).then(() => {
+      if (!con.root || con.closing) return;
+      if (con.growPendingHenry(performance.now()) && con.focus) frame(con.bounds(con.focus));
+      request();
+    });
   }
 
   function openAt(v: number) {
@@ -389,13 +407,13 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
 
   // ---------- input ----------
   const pointers = new Map<number, { x: number; y: number }>();
-  let down: { x: number; y: number; moved: boolean; t: number } | null = null;
+  let down: { x: number; y: number; moved: boolean; t: number; touch: boolean } | null = null;
   let pinch: { d: number; cx: number; cy: number } | null = null;
 
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, moved: false, t: performance.now() };
+    if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, moved: false, t: performance.now(), touch: e.pointerType !== "mouse" };
     if (pointers.size === 2) {
       const [p, q] = [...pointers.values()];
       pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), cx: (p.x + q.x) / 2, cy: (p.y + q.y) / 2 };
@@ -418,7 +436,8 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
       return;
     }
     if (down) {
-      if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down.moved = true; canvas.classList.add("grab"); }
+      // a fingertip wobbles more than a mouse, so a touch has to travel further before it counts as a drag
+      if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > (down.touch ? 12 : 6)) { down.moved = true; canvas.classList.add("grab"); }
       if (down.moved) { cam.panBy(e.clientX - prev.x, e.clientY - prev.y); request(); }
     }
   });
@@ -428,7 +447,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     if (pointers.size < 2) pinch = null;
     if (pointers.size === 0) {
       canvas.classList.remove("grab");
-      if (down && !down.moved && e.type === "pointerup") tap(e.clientX, e.clientY);
+      if (down && !down.moved && e.type === "pointerup") tap(e.clientX, e.clientY, down.touch);
       down = null;
     }
   };
@@ -464,10 +483,10 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     }
   }
 
-  function tap(sx: number, sy: number) {
+  function tap(sx: number, sy: number, touch = false) {
     const now = performance.now();
     if (con.root) {
-      const n = pickNode(S, sx, sy, now);
+      const n = pickNode(S, sx, sy, now, touch ? 20 : 0);
       if (!n) { closeAll(); return; }
       if (n === con.focus && n.parent) {
         con.collapse(n, now);
@@ -482,6 +501,15 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
         const r = L.books[b];
         const h = Math.min(r.h, (r.w * cam.h) / cam.w);
         cam.flyTo(cam.fit(r.x, r.y, r.w, h, 0.92), now, reducedMotion);
+        request();
+      }
+      return;
+    }
+    // Rows closer together than a fingertip: zoom in on the spot first, so the next
+    // tap lands on the verse that was meant instead of a neighbour.
+    if (touch && PY * cam.scale < TOUCH_ROW_PX) {
+      if (L.books.some((r) => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h)) {
+        cam.flyTo({ cx: wx, cy: wy, scale: TOUCH_ZOOM_PX / PY }, now, reducedMotion);
         request();
       }
       return;

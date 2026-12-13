@@ -50,7 +50,9 @@ export class Camera {
   tick(now: number): boolean {
     const f = this.flight;
     if (!f) return false;
-    const t = Math.min(1, (now - f.t0) / f.dur);
+    // clamp at both ends: a frame timestamp can come in before t0, and a negative t
+    // runs the path backwards past its start (far enough back, the scale overflows)
+    const t = Math.max(0, Math.min(1, (now - f.t0) / f.dur));
     const v = f.path(easeInOut(t));
     this.cx = v.cx; this.cy = v.cy; this.scale = v.scale;
     if (t >= 1) { this.set(f.to); return false; }
