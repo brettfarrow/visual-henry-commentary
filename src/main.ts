@@ -49,7 +49,10 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   };
   let dpr = 1;
   let raf = 0;
-  const panelW = () => (window.innerWidth > 720 && !$("dossier").hidden ? $("dossier").offsetWidth + 32 : 0);
+  const panelW = () => {
+    if (window.innerWidth <= 720 || $("dossier").hidden) return 0;
+    return $("dossier").offsetWidth + 32 + ($("reader").hidden ? 0 : $("reader").offsetWidth + 16);
+  };
   const panelH = () => (window.innerWidth <= 720 && !$("dossier").hidden ? window.innerHeight * 0.42 : 0);
 
   function resize() {
@@ -149,6 +152,8 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     S.hoverNode = null;
     S.selectedVerse = -1;
     $("dossier").hidden = true;
+    $("reader").hidden = true;
+    $("chips").hidden = false;
     setHash("");
     saveState({ path: [] });
     request();
@@ -209,11 +214,72 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
       };
       ol.append(li);
     }
+    $("d-chapter").textContent = `READ ${book.name.toUpperCase()} ${bible.chapterOf[v]} ›`;
+    $("d-chapter").onclick = () => openReader(bible.bookOf[v], bible.chapterOf[v], v);
+    if (!$("reader").hidden) openReader(bible.bookOf[v], bible.chapterOf[v], v, false);
+    $("chips").hidden = true;
     $("dossier").hidden = false;
     $("dossier").scrollTop = 0;
     setHash(`${book.code}-${bible.chapterOf[v]}-${bible.verseOf[v]}`);
     saveState({ path: path.map((p) => p.verse) });
   }
+
+  // ---------- chapter reader ----------
+  // The whole chapter in the main column, left of the dossier. It follows the
+  // selected verse; tapping a verse selects it.
+  let readerAt: [number, number] = [-1, -1];
+  function openReader(b: number, c: number, sel: number, scroll = true) {
+    const box = $("r-text");
+    const book = bible.books[b];
+    const same = readerAt[0] === b && readerAt[1] === c;
+    readerAt = [b, c];
+    $("r-title").textContent = `${book.name.toUpperCase()} ${c}`;
+    $<HTMLButtonElement>("r-prev").disabled = b === 0 && c === 1;
+    $<HTMLButtonElement>("r-next").disabled = b === bible.books.length - 1 && c === book.chapters.length;
+    if (!same) {
+      box.innerHTML = "";
+      const first = bible.chapterStart[b][c - 1];
+      const n = book.chapters[c - 1];
+      for (let v = first; v < first + n; v++) {
+        const k = henry && S.settings.henry ? henry.sectionOf[v] : -1;
+        if (k >= 0 && henry!.start[k] === v && henry!.heading[k]) {
+          const h = document.createElement("h4");
+          h.textContent = henry!.heading[k];
+          box.append(h);
+        }
+        const p = document.createElement("p");
+        p.dataset.v = String(v);
+        p.innerHTML = `<sup>${bible.verseOf[v]}</sup>${escape(bible.text[v]).replace(/\[([^\]]+)\]/g, "<i>$1</i>")}`;
+        p.onclick = () => { con.root = null; openAt(v); };
+        box.append(p);
+      }
+    }
+    let cur: HTMLElement | null = null;
+    for (const p of box.querySelectorAll<HTMLElement>("p")) {
+      const on = Number(p.dataset.v) === sel;
+      p.classList.toggle("sel", on);
+      if (on) cur = p;
+    }
+    const wasHidden = $("reader").hidden;
+    $("reader").hidden = false;
+    if (cur && (scroll || !same)) cur.scrollIntoView({ block: "center", behavior: wasHidden || reducedMotion ? "auto" : "smooth" });
+    else if (!same) $("reader").scrollTop = 0;
+    if (wasHidden && con.focus) frame(con.bounds(con.focus));
+  }
+  function stepChapter(d: number) {
+    let [b, c] = readerAt;
+    c += d;
+    if (c < 1) { if (b === 0) return; b--; c = bible.books[b].chapters.length; }
+    else if (c > bible.books[b].chapters.length) { if (b === bible.books.length - 1) return; b++; c = 1; }
+    openReader(b, c, S.selectedVerse);
+    $("reader").scrollTop = 0;
+  }
+  $("r-prev").onclick = () => stepChapter(-1);
+  $("r-next").onclick = () => stepChapter(1);
+  $("r-close").onclick = () => {
+    $("reader").hidden = true;
+    if (con.focus) frame(con.bounds(con.focus));
+  };
 
   // ---------- Matthew Henry ----------
   let henryFor = -1;
@@ -428,7 +494,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     openAt(v);
   });
 
-  const chips = ["JHN 1:1", "GEN 1:1", "PSA 22:1", "ISA 53:5", "ROM 8:28", "REV 22:13"];
+  const chips = ["GEN 1:1", "JHN 1:1", "PSA 22:1", "ISA 53:5", "ROM 8:28", "REV 22:13"];
   for (const c of chips) {
     const b = document.createElement("button");
     b.type = "button";
@@ -439,7 +505,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
 
   const toggles: Record<"links" | "henry", [string, (on: boolean) => void]> = {
     links: ["t-links", (on) => { S.settings.links = on; con.showXrefs = on; }],
-    henry: ["t-henry", (on) => (S.settings.henry = on)],
+    henry: ["t-henry", (on) => { S.settings.henry = on; readerAt = [-1, -1]; }],
   };
   /** regrow the open tree along the same path, so a toggle shows at once */
   const regrow = () => {

@@ -22,7 +22,9 @@ canvas#map.grab { cursor: grabbing; }
 .goto { display: flex; align-items: center; gap: 6px; border: 1px solid rgba(63,224,255,.45); background: rgba(6,14,24,.8); padding: 6px 10px; clip-path: polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px); }
 .goto label { color: var(--cyan); font-size: 11px; letter-spacing: .1em; }
 .goto input { background: transparent; border: 0; outline: 0; color: var(--ink); font: 13px var(--mono); width: 150px; caret-color: var(--signal); }
-.chips { top: 64px; flex-wrap: wrap; gap: 6px; padding-top: max(64px, calc(env(safe-area-inset-top) + 52px)); }
+.chips { top: 64px; display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; gap: 6px;
+  padding-top: max(64px, calc(env(safe-area-inset-top) + 52px)); }
+.chips[hidden] { display: none; }
 .chips button, .toggles button, .d-actions button {
   font: 11px var(--mono); letter-spacing: .08em; color: var(--cyan); background: rgba(6,14,24,.75);
   border: 1px solid rgba(63,224,255,.35); padding: 5px 9px; cursor: pointer; }
@@ -47,6 +49,28 @@ canvas#map.grab { cursor: grabbing; }
 .dossier h2 { font-size: 18px; margin: 8px 0 6px; color: var(--cyan); letter-spacing: .06em; }
 .kjv { font-family: var(--serif); font-size: 17px; line-height: 1.5; margin: 0 0 14px; }
 .kjv i { color: var(--dim); }
+.d-chapter { font: 10.5px var(--mono); letter-spacing: .1em; color: var(--cyan); background: none; border: 0; padding: 0;
+  margin: -6px 0 16px; cursor: pointer; border-bottom: 1px dotted rgba(63,224,255,.5); }
+.d-chapter:hover { color: #fff; border-bottom-color: #fff; }
+
+/* chapter reader: the main column, left of the dossier */
+.reader { position: fixed; z-index: 3; top: 96px; bottom: 64px; right: calc(min(480px, 40vw) + 32px);
+  width: min(620px, calc(100vw - min(480px, 40vw) - 64px)); overflow: auto;
+  background: rgba(5,12,21,.97); border: 1px solid rgba(63,224,255,.4); padding: 0 22px 22px;
+  clip-path: polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+.reader[hidden] { display: none; }
+.r-head { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 14px 0 10px; margin-bottom: 4px;
+  background: rgba(5,12,21,.98); border-bottom: 1px solid rgba(63,224,255,.15); }
+.r-head h2 { flex: 1; font-size: 18px; margin: 0; color: var(--cyan); letter-spacing: .06em; text-align: center; }
+.r-nav { font: 18px var(--mono); color: var(--cyan); background: none; border: 1px solid rgba(63,224,255,.35); width: 32px; height: 28px; cursor: pointer; }
+.r-nav:disabled { opacity: .3; cursor: default; }
+.r-text h4 { font: 600 14px var(--serif); color: var(--amber); margin: 18px 0 6px; }
+.r-text p { font-family: var(--serif); font-size: 18px; line-height: 1.65; margin: 0 -8px; padding: 3px 8px; cursor: pointer; border-left: 2px solid transparent; }
+.r-text p:hover { background: rgba(63,224,255,.06); }
+.r-text p.sel { background: rgba(63,224,255,.12); border-left-color: var(--cyan); }
+.r-text sup { font: 10px var(--mono); color: var(--cyan); margin-right: 6px; vertical-align: 4px; }
+.r-text i { color: var(--dim); }
 .henry { border-left: 2px solid var(--amber); padding: 2px 0 2px 10px; margin: 0 0 16px; }
 .henry h3, .d-xh { font-size: 10.5px; letter-spacing: .12em; margin: 0 0 6px; color: var(--amber); }
 .henry h3 span, .d-xh span { color: var(--dim); font-weight: 400; }
@@ -94,6 +118,10 @@ canvas#map.grab { cursor: grabbing; }
   .dossier { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 42vh; border-left: 0; border-right: 0; border-bottom: 0;
     clip-path: none; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .dossier[hidden] { transform: translateY(110%); }
+  .reader { top: max(50px, env(safe-area-inset-top)); left: 0; right: 0; bottom: 0; width: auto; z-index: 4;
+    border-left: 0; border-right: 0; clip-path: none; padding: 0 16px max(18px, env(safe-area-inset-bottom)); }
+  .r-text p { font-size: 18.5px; }
+  .chips { grid-template-columns: repeat(3, 1fr); }
   .hud-bottom .readout { font-size: 9.5px; }
   .toggles { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .toggles button { font-size: 10px; padding: 5px 6px; }

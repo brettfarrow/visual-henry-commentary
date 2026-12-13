@@ -71,6 +71,12 @@ Driven by `cellPx`, the on-screen width of one verse cell.
 - Hovering a node draws a dotted **ghost line** to that verse's real home on
   the map, keeping the two spaces (semantic tree and canonical layout) connected.
 - **LOCATE ON MAP** collapses the tree and flies to the verse at L3 with its traces live.
+- **READ <BOOK> <CHAPTER>** under the verse opens the whole chapter in the main
+  column, left of the dossier (a full-height sheet on phones), with Henry's section
+  headings in amber. It follows the selected verse, tapping a verse selects it, and
+  ‹ › step through chapters.
+- The suggested-verse chips (GEN 1:1, JHN 1:1, PSA 22:1, ISA 53:5, ROM 8:28,
+  REV 22:13, two rows of three) show only while nothing is selected.
 
 ### Henry's citations in the tree
 

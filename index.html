@@ -41,6 +41,7 @@
     </div>
     <h2 id="d-ref"></h2>
     <p id="d-text" class="kjv"></p>
+    <button id="d-chapter" class="d-chapter" type="button"></button>
     <section class="henry">
       <h3>MATTHEW HENRY <span id="d-hrange"></span></h3>
       <div id="d-henry"></div>
@@ -52,6 +53,16 @@
     </div>
     <p class="credit">KJV 1769, public domain. Cross references from <a href="https://www.openbible.info/labs/cross-references/" target="_blank" rel="noopener">OpenBible.info</a>, CC BY. Matthew Henry's <i>Commentary on the Whole Bible</i> (1708–1714), from the <a href="https://ccel.org/ccel/henry/mhc" target="_blank" rel="noopener">Christian Classics Ethereal Library</a> edition.</p>
   </aside>
+
+  <section id="reader" class="reader" aria-label="Chapter text" hidden>
+    <div class="r-head">
+      <button id="r-prev" class="r-nav" type="button" aria-label="Previous chapter">‹</button>
+      <h2 id="r-title"></h2>
+      <button id="r-next" class="r-nav" type="button" aria-label="Next chapter">›</button>
+      <button id="r-close" class="d-close" type="button" aria-label="Close chapter">×</button>
+    </div>
+    <div id="r-text" class="r-text"></div>
+  </section>
 
   <div id="boot" class="boot"><pre id="boot-log"></pre></div>
   <script type="module" src="./src/main.ts"></script>
