@@ -437,10 +437,14 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     $("chips").append(b);
   }
 
-  const toggles: Record<"links" | "henry" | "scan", [string, (on: boolean) => void]> = {
-    links: ["t-links", (on) => (S.settings.links = on)],
+  const toggles: Record<"links" | "henry", [string, (on: boolean) => void]> = {
+    links: ["t-links", (on) => { S.settings.links = on; con.showXrefs = on; }],
     henry: ["t-henry", (on) => (S.settings.henry = on)],
-    scan: ["t-scan", (on) => document.body.classList.toggle("noscan", !on)],
+  };
+  /** regrow the open tree along the same path, so a toggle shows at once */
+  const regrow = () => {
+    if (!con.root || con.closing) return;
+    restorePath(con.path(con.focus ?? con.root).map((n) => n.verse));
   };
   const setToggle = (key: keyof typeof toggles, on: boolean) => {
     const [id, fn] = toggles[key];
@@ -449,7 +453,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   };
   for (const key of Object.keys(toggles) as (keyof typeof toggles)[]) {
     const el = $(toggles[key][0]);
-    el.onclick = () => { setToggle(key, !el.classList.contains("on")); saveState({ [key]: el.classList.contains("on") }); request(); };
+    el.onclick = () => { setToggle(key, !el.classList.contains("on")); saveState({ [key]: el.classList.contains("on") }); regrow(); request(); };
   }
   $("t-home").onclick = () => { closeAll(); cam.flyTo(home(), performance.now(), reducedMotion); request(); };
   $("t-reset").onclick = () => {
@@ -475,7 +479,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
 }
 
 // ---------- saved state (localStorage) ----------
-interface SavedState { path?: number[]; links?: boolean; henry?: boolean; scan?: boolean }
+interface SavedState { path?: number[]; links?: boolean; henry?: boolean }
 const STATE_KEY = "henry-codex:state:v1";
 
 function loadState(): SavedState {

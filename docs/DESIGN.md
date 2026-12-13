@@ -33,7 +33,7 @@ show's art or UI.
 | `signal` | `#ff3d81` | cross-reference traces, link counts |
 | heat ramp | ink-blue → cyan → white | verse cells, by log out-degree |
 
-Grid lines at 4.5–9% cyan; CSS scanlines and vignette sit over the canvas (toggle: SCAN).
+Grid lines at 4.5–9% cyan, with nothing laid over the canvas.
 
 ## Typography
 
@@ -81,7 +81,7 @@ mentions them, skipping his own passage, the node's ancestors and anything the
 OpenBible ring already shows. Amber cards are marked `MH`. They expand like any
 other node, so you can follow Henry's own chain of references recursively. A
 node waits for its book's commentary file before expanding (instant after the
-first fetch). The HENRY toggle turns these branches and the map traces off.
+first fetch). The HENRY toggle turns these branches, the map traces and the gutter brackets off; LINKS does the same for the cyan OpenBible lines and cards. Either toggle regrows an open tree at once.
 
 ## Animations
 
