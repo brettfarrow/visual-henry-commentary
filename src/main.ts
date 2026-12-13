@@ -1,5 +1,5 @@
 import { loadBible, parseRef, refLabel, targetLabel, type Bible } from "./data";
-import { buildLayout, hitVerse, verseCenter, CELL_W, type Layout } from "./layout";
+import { buildLayout, hitVerse, verseCenter, CELL_W, GUTTER, HEADER, type Layout } from "./layout";
 import { Camera } from "./camera";
 import { Constellation, type CNode } from "./constellation";
 import { render, pickNode, type Scene } from "./render";
@@ -56,6 +56,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   const panelH = () => (window.innerWidth <= 720 && !$("dossier").hidden ? window.innerHeight * 0.42 : 0);
 
   function resize() {
+    chipBox = null;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
@@ -89,7 +90,28 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     frames++;
     if (now - fpsT > 500) { fps = Math.round((frames * 1000) / (now - fpsT)); frames = 0; fpsT = now; }
     readout();
+    updateChipCover();
     if (flying || animating) request();
+  }
+
+  /** Hide the suggested-verse chips while any book's drawn content sits under them. */
+  let chipBox: DOMRect | null = null, chipsCovered = false;
+  function updateChipCover() {
+    const chips = $("chips");
+    if (chips.hidden) return;
+    if (!chipBox) chipBox = chips.getBoundingClientRect();
+    const cb = chipBox, m = -2, s = cam.scale; // m < 0: needs a real overlap, not a touch
+    // header text and gutter (chapter numbers, brackets) start drawing just past the overview zoom
+    const extras = s > 0.21;
+    let covered = false;
+    for (let b = 0; b < L.books.length && !covered; b++) {
+      const r = L.books[b];
+      const x0 = cam.toScreenX(r.x + (extras ? GUTTER * 0.3 : GUTTER));
+      const y0 = cam.toScreenY(extras ? r.y + HEADER * 0.25 : L.rowY[L.rowStart[b]]);
+      const x1 = cam.toScreenX(r.x + r.w), y1 = cam.toScreenY(r.y + r.h);
+      covered = x0 < cb.right + m && x1 > cb.left - m && y0 < cb.bottom + m && y1 > cb.top - m;
+    }
+    if (covered !== chipsCovered) { chipsCovered = covered; chips.classList.toggle("covered", covered); }
   }
 
   function readout() {
@@ -521,6 +543,12 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     const el = $(toggles[key][0]);
     el.onclick = () => { setToggle(key, !el.classList.contains("on")); saveState({ [key]: el.classList.contains("on") }); regrow(); request(); };
   }
+  // KEY: the legend for Henry's section brackets
+  const keyBtn = $("t-key"), legend = $("legend");
+  const setLegend = (open: boolean) => { legend.hidden = !open; keyBtn.setAttribute("aria-expanded", String(open)); };
+  keyBtn.onclick = () => setLegend(legend.hidden);
+  $("l-close").onclick = () => setLegend(false);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !legend.hidden) setLegend(false); });
   $("t-home").onclick = () => { closeAll(); cam.flyTo(home(), performance.now(), reducedMotion); request(); };
   $("t-reset").onclick = () => {
     for (const key of Object.keys(toggles) as (keyof typeof toggles)[]) setToggle(key, true);

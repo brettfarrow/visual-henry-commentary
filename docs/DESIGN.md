@@ -78,6 +78,14 @@ Driven by `cellPx`, the on-screen width of one verse cell.
   ‹ › step through chapters.
 - The suggested-verse chips (GEN 1:1, JHN 1:1, PSA 22:1, ISA 53:5, ROM 8:28,
   REV 22:13, two rows of three) show only while nothing is selected.
+  They also fade out whenever zooming or panning puts a book's drawn content
+  under them, and come back when the area is clear.
+- KEY (bottom right) opens a legend for the amber gutter: one bracket per Henry
+  section, the next section's bracket offset left and dimmer where he splits a
+  chapter, a tick where a section starts mid-row, and the bright bracket for the
+  section open in the dossier.
+- Favicon: a cyan scroll with verse rows and an amber Henry bracket
+  (public/favicon.svg, with PNG and apple-touch fallbacks).
 
 ### Henry's citations in the tree
 
