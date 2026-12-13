@@ -16,7 +16,8 @@ const TOUCH_ROW_PX = 18;
 const TOUCH_ZOOM_PX = 26;
 
 const bootLog = $("boot-log");
-const log = (html: string) => { bootLog.innerHTML += html + "\n"; };
+// one block per line, so a line too long for a phone wraps with a hanging indent instead of widening the screen
+const log = (html: string) => { bootLog.insertAdjacentHTML("beforeend", `<div class="l">${html}</div>`); };
 
 async function main() {
   log("HENRY//CODEX  build 0.1  ::  cold boot");

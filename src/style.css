@@ -117,7 +117,9 @@ canvas#map.grab { cursor: grabbing; }
 
 .boot { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; place-items: center; transition: opacity .5s; }
 .boot.done { opacity: 0; pointer-events: none; }
-.boot pre { font: 12px/1.7 var(--mono); color: var(--cyan); min-width: min(520px, 86vw); margin: 0; text-shadow: 0 0 8px rgba(63,224,255,.4); }
+.boot pre { font: 12px/1.7 var(--mono); color: var(--cyan); min-width: min(520px, calc(100vw - 32px)); max-width: calc(100vw - 32px); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-shadow: 0 0 8px rgba(63,224,255,.4); }
+.boot pre .l { padding-left: 2ch; text-indent: -2ch; }
+@media (max-width: 560px) { .boot pre { font-size: clamp(10px, 2.9vw, 12px); line-height: 1.55; } }
 .boot pre .ok { color: #9dff6a; } .boot pre .warn { color: var(--amber); } .boot pre .err { color: var(--signal); }
 
 /* desktop: the selected verse and Henry's commentary read at book size */
