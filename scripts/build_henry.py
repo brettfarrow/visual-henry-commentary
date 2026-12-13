@@ -10,7 +10,8 @@ Reads:
   scripts/ccel_henry_index.json  our book code -> CCEL volume + book id
 Writes:
   <out>/henry/index.json   section ranges + headings for every book (drawn in the map gutter)
-  <out>/henry/<CODE>.json  full text for one book, loaded when a verse in it is opened
+  <out>/henry/<CODE>/<c>.json   full text for one chapter, loaded when a verse in it is opened
+  <out>/henry/<CODE>/intro.json  the book's introduction
 
 Book file shape (see docs/DATA.md):
   { "book": "JHN", "intro": [para, ...],
@@ -337,6 +338,29 @@ def fold_empty_sections(code, c, sections):
     return out
 
 
+def write_json(path, obj):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def write_book(henry_dir, code, book):
+    """One small file per chapter (henry/PSA/23.json) plus the book's introduction
+    (henry/PSA/intro.json), so the site fetches only the chapter it shows. A whole
+    book in one file ran to 3.3 MB for the Psalms."""
+    d = os.path.join(henry_dir, code)
+    if os.path.isdir(d):
+        for name in os.listdir(d):
+            if name.endswith(".json"):
+                os.remove(os.path.join(d, name))
+    os.makedirs(d, exist_ok=True)
+    write_json(os.path.join(d, "intro.json"), {"book": code, "intro": book["intro"]})
+    for ch in book["chapters"]:
+        write_json(os.path.join(d, f'{ch["c"]}.json'), ch)
+    old = os.path.join(henry_dir, f"{code}.json")  # the old one-file-per-book layout
+    if os.path.exists(old):
+        os.remove(old)
+
+
 def main():
     src, out = sys.argv[1], sys.argv[2]
     here = os.path.dirname(os.path.abspath(__file__))
@@ -359,8 +383,7 @@ def main():
             missing = [c for c in range(1, len(VCOUNT[code]) + 1) if c not in got]
             if missing:
                 print(f"  ! {code}: no commentary for chapters {missing}", file=sys.stderr)
-            with open(os.path.join(out, "henry", f"{code}.json"), "w", encoding="utf-8") as f:
-                json.dump(book, f, ensure_ascii=False, separators=(",", ":"))
+            write_book(os.path.join(out, "henry"), code, book)
             gutter[code] = [[s["s"][0], s["s"][1], s["e"][0], s["e"][1], s["h"]]
                             for c in book["chapters"] for s in c["sections"]]
     order = [b["code"] for b in books]

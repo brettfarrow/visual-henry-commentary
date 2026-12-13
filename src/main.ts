@@ -4,7 +4,7 @@ import { buildLayout, hitVerse, verseCenter, CELL_W, PY, type Layout } from "./l
 import { Camera } from "./camera";
 import { Constellation, type CNode } from "./constellation";
 import { render, pickNode, type Scene } from "./render";
-import { loadHenryIndex, loadHenryBook, henryBookIfReady, findSection, sectionTargets, parseTarget, renderPara, type Henry, type Para } from "./henry";
+import { loadHenryIndex, loadHenryIntro, loadHenrySection, henrySectionIfReady, sectionTargets, parseTarget, renderPara, type Henry, type Para } from "./henry";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $("map") as HTMLCanvasElement;
@@ -130,16 +130,14 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
 
   // ---------- constellation + dossier ----------
   // Henry's citations become amber branches of the tree. A card opens at once with
-  // its cross references; his branches grow in when his text on that book arrives
-  // (Psalms is 3 MB, which takes a few seconds on a phone).
+  // its cross references; his branches grow in when his text on that chapter
+  // arrives (one small file per chapter, so usually a moment later).
   con.henryTargets = (v) => {
     if (!henry || !S.settings.henry) return [];
     const k = henry.sectionOf[v];
     if (k < 0) return [];
-    const hb = henryBookIfReady(bible.books[henry.bookOfSection[k]].code);
-    if (!hb) return null;
-    const found = findSection(bible, henry, hb, k);
-    if (!found) return [];
+    const found = henrySectionIfReady(bible, henry, k);
+    if (!found) return null;
     const out: number[] = [];
     for (const [a] of sectionTargets(bible, found.section)) {
       if (a >= henry.start[k] && a <= henry.end[k]) continue; // his own passage
@@ -147,13 +145,12 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     }
     return out;
   };
-  /** Run fn now; if Henry's text for v's book is still on its way, grow his branches when it lands. */
+  /** Run fn now; if Henry's text for v's chapter is still on its way, grow his branches when it lands. */
   function withHenry(v: number, fn: () => void) {
     fn();
     const k = henry && S.settings.henry ? henry.sectionOf[v] : -1;
-    const code = k >= 0 ? bible.books[henry!.bookOfSection[k]].code : "";
-    if (!code || henryBookIfReady(code)) return;
-    loadHenryBook(base, code).then(() => {
+    if (k < 0 || henrySectionIfReady(bible, henry!, k)) return;
+    loadHenrySection(base, bible, henry!, k).then(() => {
       if (!con.root || con.closing) return;
       if (con.growPendingHenry(performance.now()) && con.focus) frame(con.bounds(con.focus));
       request();
@@ -196,7 +193,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   async function restorePath(path: number[]) {
     const ready = (v: number) => {
       const k = henry && S.settings.henry ? henry.sectionOf[v] : -1;
-      return k >= 0 ? loadHenryBook(base, bible.books[henry!.bookOfSection[k]].code) : Promise.resolve(null);
+      return k >= 0 ? loadHenrySection(base, bible, henry!, k) : Promise.resolve(null);
     };
     const valid = path.filter((v) => Number.isInteger(v) && v >= 0 && v < bible.text.length);
     if (!valid.length) return;
@@ -329,12 +326,11 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     }
     const book = bible.books[henry.bookOfSection[k]];
     range.textContent = `// ${sectionLabel(k)}`;
-    box.append(note(`Loading Henry on ${book.name}…`));
-    loadHenryBook(base, book.code).then((hb) => {
+    box.append(note(`Loading Henry on ${sectionLabel(k)}…`));
+    loadHenrySection(base, bible, henry, k).then((found) => {
       if (henryFor !== v) return;
       box.innerHTML = "";
-      const found = hb && findSection(bible, henry, hb, k);
-      if (!found) { box.append(note("Couldn't load the commentary for this book.")); return; }
+      if (!found) { box.append(note("Couldn't load the commentary for this passage.")); return; }
       const { chapter, section } = found;
       const onRef = (targets: string[]) => {
         const r = parseTarget(bible, targets[0]);
@@ -362,7 +358,14 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
         box.append(rest, more);
       }
       if (chapter.intro.length) box.append(details(`CHAPTER ${chapter.c} OVERVIEW`, chapter.intro, onRef));
-      if (hb.intro.length && bible.chapterOf[v] === 1) box.append(details(`INTRODUCTION TO ${book.name.toUpperCase()}`, hb.intro, onRef));
+      if (bible.chapterOf[v] === 1) {
+        // the book's introduction is its own small file
+        const slot = document.createElement("div");
+        box.append(slot);
+        loadHenryIntro(base, book.code).then((intro) => {
+          if (henryFor === v && intro?.length) slot.replaceWith(details(`INTRODUCTION TO ${book.name.toUpperCase()}`, intro, onRef));
+        });
+      }
       request();
     });
   }
@@ -478,8 +481,9 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     const v = CELL_W * cam.scale >= 1.5 ? hitVerse(bible, L, cam.toWorldX(sx), cam.toWorldY(sy)) : -1;
     if (v !== S.hoverVerse) {
       S.hoverVerse = v; S.traceStart = now; request();
-      // fetch Henry's text for the book under the cursor so his citations can be traced
-      if (v >= 0 && henry && S.settings.henry && CELL_W * cam.scale >= 9) loadHenryBook(base, bible.books[bible.bookOf[v]].code).then(() => request());
+      // fetch Henry's text for the chapter under the cursor so his citations can be traced
+      const k = v >= 0 && henry && S.settings.henry && CELL_W * cam.scale >= 9 ? henry.sectionOf[v] : -1;
+      if (k >= 0) loadHenrySection(base, bible, henry!, k).then(() => request());
     }
   }
 

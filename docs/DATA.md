@@ -4,7 +4,7 @@
 |---|---|---|---|
 | KJV text | [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases) `formats/json/KJV.json` (KJV 1769, from CrossWire SWORD) | KJV text is public domain in the US (Crown rights apply in the UK). Repo is MIT. | `public/data/kjv.txt`, one verse per line, 31,102 lines |
 | Cross references | [OpenBible.info cross references](https://www.openbible.info/labs/cross-references/), as redistributed in scrollmapper `formats/sqlite/extras/cross_references_*.db` | **CC BY**: attribution required (credited in the dossier and README) | `public/data/xref.b64.txt`, CSR graph (base64) |
-| Matthew Henry | [CCEL](https://ccel.org/ccel/henry/mhc), *Commentary on the Whole Bible (Complete)*, ThML `mhc1.xml`…`mhc6.xml`, kept as downloaded in `sources/ccel/` | Henry's text (1708–1714) is public domain; CCEL's volume index marks the work Public Domain. The XML files carry a "Copyright Christian Classics Ethereal Library" comment for their digital edition, so check CCEL's terms before publishing the raw files. | `public/data/henry/index.json` + `public/data/henry/<CODE>.json` |
+| Matthew Henry | [CCEL](https://ccel.org/ccel/henry/mhc), *Commentary on the Whole Bible (Complete)*, ThML `mhc1.xml`…`mhc6.xml`, kept as downloaded in `sources/ccel/` | Henry's text (1708–1714) is public domain; CCEL's volume index marks the work Public Domain. The XML files carry a "Copyright Christian Classics Ethereal Library" comment for their digital edition, so check CCEL's terms before publishing the raw files. | `public/data/henry/index.json` + `public/data/henry/<CODE>/<c>.json` + `public/data/henry/<CODE>/intro.json` |
 
 Book order and codes: `public/data/books.json` (66 books, USFM-style codes, verse counts per chapter).
 
@@ -76,25 +76,32 @@ CCEL fixes applied in the importer (it logs each one):
 The map draws one amber gutter bracket per section from this, with headings in
 the column gap at chapter zoom.
 
-### `henry/<CODE>.json` (fetched when a verse in that book is opened or hovered up close)
+### `henry/<CODE>/<c>.json` and `henry/<CODE>/intro.json`
+
+One file per chapter, fetched when a verse in that chapter is opened or hovered up
+close, plus each book's introduction in its own file (fetched with chapter 1).
 
 ```jsonc
-{
-  "book": "JHN",
-  "intro": [para, …],                       // book introduction
-  "chapters": [
-    { "c": 1, "intro": [para, …],          // chapter overview
-      "sections": [
-        { "s": [1, 1], "e": [1, 5], "h": "The Divinity of Christ.", "p": [para, …] }
-      ] }
-  ]
-}
+// henry/JHN/1.json
+{ "c": 1, "intro": [para, …],              // chapter overview
+  "sections": [
+    { "s": [1, 1], "e": [1, 5], "h": "The Divinity of Christ.", "p": [para, …] }
+  ] }
+
+// henry/JHN/intro.json
+{ "book": "JHN", "intro": [para, …] }
 ```
+
+Every section starts in the chapter whose file holds it, so section k (from the
+index) lives in `henry/<its book>/<its start chapter>.json`, at the position given
+by how many of the book's earlier sections start in that same chapter.
 
 A `para` is a list of segments: `"plain text"`, `["i", text]`, `["b", text]`
 (Henry's transliterated Greek and Hebrew), or `["r", label, [target, …]]` where a
 target is `"JHN.1.1"` or `"JHN.1.1-1.5"`. The client builds DOM from these with
-`textContent`, never `innerHTML`. Book files run 20 KB (3 John) to 3.2 MB (Psalms).
+`textContent`, never `innerHTML`. Chapter files run about 30 KB on average and
+220 KB at most (Psalm 119); 1,189 chapters and 66 introductions in all. Until Dec 13
+each book was one file, up to 3.3 MB for the Psalms.
 
 The **Treasury of Scripture Knowledge** (public domain) is a good second
 cross-reference set to layer under OpenBible's, also available as a SWORD module.
