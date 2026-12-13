@@ -14,8 +14,8 @@
 
 import { loadBible, parseRef, type Bible } from "../data";
 import {
-  loadHenryIndex, loadHenryBook, findSection, parseTarget, sectionTargets,
-  type Henry, type HBook, type Para,
+  loadHenryIndex, loadHenryIntro, loadHenryChapter, loadHenrySection, parseTarget, sectionTargets,
+  type Henry, type Para,
 } from "../henry";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
@@ -120,10 +120,10 @@ function henryIntro(summary: string, paras: Para[], steps: string[] | null): HTM
   return h("details", { class: "henry-intro" }, h("summary", {}, summary), nonEmpty.map((p) => para(p, steps)));
 }
 
-/** Placeholder that fills in once a book's commentary has arrived. */
-function henryAsync(code: string, build: (b: HBook) => (Node | null)[]): HTMLElement {
+/** Placeholder that fills in once Henry's text (an introduction, a chapter or a section) has arrived. */
+function henryAsync<T>(load: Promise<T | null>, build: (b: T) => (Node | null)[]): HTMLElement {
   const box = h("div", { class: "henry-async", "aria-busy": "true" }, h("p", { class: "muted" }, "Loading Matthew Henry’s commentary…"));
-  loadHenryBook(BASE, code).then((b) => {
+  load.then((b) => {
     box.removeAttribute("aria-busy");
     box.replaceChildren(...(b ? build(b).filter((n): n is Node => !!n) : [h("p", { class: "muted" }, "Matthew Henry’s commentary could not be loaded.")]));
   });
@@ -190,7 +190,7 @@ function viewBook(bi: number): [string, Node[]] {
     breadcrumbs([["Contents", "#/"], [b.name, null]]),
     pageTitle(b.name),
     h("p", {}, `${b.chapters.length} ${b.chapters.length === 1 ? "chapter" : "chapters"}, ${b.chapters.reduce((x, y) => x + y, 0)} verses.`),
-    henryAsync(b.code, (hb) => [henryIntro(`Matthew Henry’s introduction to ${b.name}`, hb.intro, null)]),
+    henryAsync(loadHenryIntro(BASE, b.code), (intro) => [henryIntro(`Matthew Henry’s introduction to ${b.name}`, intro, null)]),
     h("section", { "aria-labelledby": "chapters" }, h("h2", { id: "chapters" }, "Chapters"), h("ol", { class: "chapters" }, chapters)),
     pager("Other books", prev, next),
   ]];
@@ -239,10 +239,9 @@ function viewChapter(bi: number, c: number, focusVerse?: number): [string, Node[
     pageTitle(title),
     h("p", {}, `${count} verses. Each verse number opens that verse with Matthew Henry’s comment and its cross references.`),
     h("p", {}, h("a", { href: `./#${b.code}.${c}.${focusVerse ?? 1}` }, `Show ${title} on the visual map`)),
-    henryAsync(b.code, (hb) => {
-      const ch = hb.chapters.find((x) => x.c === c);
+    henryAsync(Promise.all([b.chapters.length === 1 ? loadHenryIntro(BASE, b.code) : null, loadHenryChapter(BASE, b.code, c)]), ([intro, ch]) => {
       return [
-        b.chapters.length === 1 ? henryIntro(`Matthew Henry’s introduction to ${b.name}`, hb.intro, null) : null,
+        intro ? henryIntro(`Matthew Henry’s introduction to ${b.name}`, intro, null) : null,
         ch ? henryIntro(b.chapters.length === 1 ? "Matthew Henry’s summary of the chapter" : `Matthew Henry’s introduction to ${title}`, ch.intro, null) : null,
       ];
     }),
@@ -301,9 +300,7 @@ function viewStudy(rawSteps: string[]): [string, Node[]] | null {
     out.push(h("section", { class: "henry", "aria-labelledby": "henry-h" },
       h("h2", { id: "henry-h" }, `Matthew Henry on ${rangeLabel(sa, sz)}`),
       heading ? h("p", { class: "henry-heading" }, heading) : null,
-      henryAsync(b.code, (hb) => {
-        const found = findSection(bible, henry!, hb, k);
-        if (!found) return [h("p", { class: "muted" }, "Henry’s text for this section is missing.")];
+      henryAsync(loadHenrySection(BASE, bible, henry, k), (found) => {
         const cited = sectionTargets(bible, found.section)
           .filter(([x, y]) => !(x === a && y === z));
         return [
