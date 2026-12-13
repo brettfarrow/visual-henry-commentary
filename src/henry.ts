@@ -2,8 +2,11 @@ import type { Bible } from "./data";
 
 // Matthew Henry's commentary layer. index.json (≈200 KB) loads at boot and gives
 // every section's verse range and heading, which is all the map needs to draw
-// the amber gutter brackets. The full text lives in one file per book and is
-// fetched the first time a verse in that book is opened or studied up close.
+// the amber gutter brackets. The full text lives in one small file per chapter
+// (henry/PSA/23.json, 30 KB on average, 220 KB at most for Psalm 119), fetched the
+// first time a verse in that chapter is opened or studied up close. Each book's
+// introduction is its own file (henry/PSA/intro.json). Every section starts in
+// the chapter whose file holds it.
 
 /** A paragraph: plain text, italic, bold (Henry's Greek/Hebrew), or a scripture reference. */
 export type Seg = string | ["i", string] | ["b", string] | ["r", string, string[]];
@@ -40,6 +43,7 @@ export async function loadHenryIndex(bible: Bible, base: string): Promise<Henry 
     }
   });
   bookFirst[bible.books.length] = start.length;
+  bible.books.forEach((b) => chapterCount.set(b.code, b.chapters.length));
   const sectionOf = new Int32Array(bible.text.length).fill(-1);
   for (let k = start.length - 1; k >= 0; k--) for (let v = start[k]; v <= end[k]; v++) sectionOf[v] = k;
   return {
@@ -48,25 +52,68 @@ export async function loadHenryIndex(bible: Bible, base: string): Promise<Henry 
   };
 }
 
-const books = new Map<string, Promise<HBook | null>>();
-const ready = new Map<string, HBook>();
+/** chapters per book, noted when the index loads (for loadHenryBook) */
+const chapterCount = new Map<string, number>();
+const chapters = new Map<string, Promise<HChapter | null>>();
+const readyChapters = new Map<string, HChapter>();
+const intros = new Map<string, Promise<Para[] | null>>();
 
-/** Fetch (once) the full commentary for a book. */
-export function loadHenryBook(base: string, code: string): Promise<HBook | null> {
-  let p = books.get(code);
+const getJSON = <T>(url: string): Promise<T | null> =>
+  fetch(url).then((r) => (r.ok ? (r.json() as Promise<T>) : null)).catch(() => null);
+
+/** Fetch (once) Henry's commentary on one chapter. */
+export function loadHenryChapter(base: string, code: string, c: number): Promise<HChapter | null> {
+  const key = `${code}.${c}`;
+  let p = chapters.get(key);
   if (!p) {
-    p = fetch(`${base}henry/${code}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<HBook>) : null))
-      .then((b) => { if (b) ready.set(code, b); return b; })
-      .catch(() => null);
-    books.set(code, p);
+    p = getJSON<HChapter>(`${base}henry/${code}/${c}.json`).then((ch) => { if (ch) readyChapters.set(key, ch); return ch; });
+    chapters.set(key, p);
   }
   return p;
 }
 
-/** The book's commentary if it has already arrived, without waiting. */
-export function henryBookIfReady(code: string): HBook | undefined {
-  return ready.get(code);
+/** A chapter's commentary if it has already arrived, without waiting. */
+export function henryChapterIfReady(code: string, c: number): HChapter | undefined {
+  return readyChapters.get(`${code}.${c}`);
+}
+
+/** Fetch (once) Henry's introduction to a book. */
+export function loadHenryIntro(base: string, code: string): Promise<Para[] | null> {
+  let p = intros.get(code);
+  if (!p) {
+    p = getJSON<{ intro: Para[] }>(`${base}henry/${code}/intro.json`).then((b) => b?.intro ?? null);
+    intros.set(code, p);
+  }
+  return p;
+}
+
+/** Book code and chapter number of the file that holds section k. */
+export function sectionFile(bible: Bible, H: Henry, k: number): [string, number] {
+  return [bible.books[H.bookOfSection[k]].code, bible.chapterOf[H.start[k]]];
+}
+
+/** Section k with its chapter, if that chapter's file has arrived. */
+export function henrySectionIfReady(bible: Bible, H: Henry, k: number): { chapter: HChapter; section: HSection } | null {
+  const ch = henryChapterIfReady(...sectionFile(bible, H, k));
+  return ch ? findSection(bible, H, ch, k) : null;
+}
+
+/** Fetch section k's chapter (once) and return the section with it. */
+export function loadHenrySection(base: string, bible: Bible, H: Henry, k: number): Promise<{ chapter: HChapter; section: HSection } | null> {
+  const [code, c] = sectionFile(bible, H, k);
+  return loadHenryChapter(base, code, c).then((ch) => (ch ? findSection(bible, H, ch, k) : null));
+}
+
+/**
+ * The whole book (introduction and every chapter), for code that wants it all at once.
+ * It fetches every chapter file, so prefer loadHenryChapter / loadHenryIntro.
+ */
+export function loadHenryBook(base: string, code: string, count = chapterCount.get(code) ?? 0): Promise<HBook | null> {
+  const nums = Array.from({ length: count }, (_, i) => i + 1);
+  return Promise.all([loadHenryIntro(base, code), ...nums.map((c) => loadHenryChapter(base, code, c))]).then(([intro, ...chs]) => {
+    const got = chs.filter((c): c is HChapter => !!c);
+    return intro === null && !got.length ? null : { book: code, intro: (intro as Para[] | null) ?? [], chapters: got };
+  });
 }
 
 export function verseIndex(bible: Bible, bi: number, c: number, v: number): number {
@@ -90,16 +137,18 @@ export function parseTarget(bible: Bible, t: string): [number, number] | null {
   return [a, z < a ? a : z];
 }
 
-/** The section object in a loaded book for a global section index. */
-export function findSection(bible: Bible, H: Henry, book: HBook, k: number): { chapter: HChapter; section: HSection } | null {
+/** Section k within its chapter's commentary (or within a whole book's chapters). */
+export function findSection(bible: Bible, H: Henry, from: HChapter | HBook, k: number): { chapter: HChapter; section: HSection } | null {
+  const c = bible.chapterOf[H.start[k]];
+  const chapter = "chapters" in from ? from.chapters.find((x) => x.c === c) : from.c === c ? from : undefined;
+  if (!chapter) return null;
+  // sections are in canon order, so k's place in its chapter is how many of the book's
+  // sections before it also start in that chapter
   const bi = H.bookOfSection[k];
-  let n = k - H.bookFirst[bi];
-  for (const chapter of book.chapters) {
-    if (n < chapter.sections.length) return { chapter, section: chapter.sections[n] };
-    n -= chapter.sections.length;
-  }
-  void bible;
-  return null;
+  let n = 0;
+  for (let j = k - 1; j >= H.bookFirst[bi] && bible.chapterOf[H.start[j]] === c; j--) n++;
+  const section = chapter.sections[n];
+  return section ? { chapter, section } : null;
 }
 
 /** Distinct verses Henry cites in a section, in order of first mention. */
