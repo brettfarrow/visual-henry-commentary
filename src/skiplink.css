@@ -1,0 +1,5 @@
+/* "Text version" link for keyboard and screen-reader users: the first stop on Tab,
+   hidden until it has focus. */
+.skip-text { position: fixed; left: 16px; top: -100px; z-index: 20; padding: 10px 14px;
+  font: 600 14px var(--mono, monospace); color: #3fe0ff; background: #0b1220; border: 2px solid #ffb547; text-decoration: underline; }
+.skip-text:focus { top: 12px; outline: 3px solid #ffb547; outline-offset: 2px; }

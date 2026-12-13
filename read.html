@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#04060b" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)" />
+  <title>Contents · HENRY//CODEX text version</title>
+  <meta name="description" content="Text version of HENRY//CODEX: read the King James Bible by book, chapter and verse with Matthew Henry's commentary and cross references, using a keyboard or screen reader." />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="stylesheet" href="./src/read/read.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site">
+    <p class="brand"><a href="#/">HENRY<span aria-hidden="true">//</span><span class="sr-only"> </span>CODEX <span class="tag">text version</span></a></p>
+    <nav aria-label="Site">
+      <ul>
+        <li><a href="#/">Contents</a></li>
+        <li><a id="to-map" href="./">Visual map</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <p id="status" role="status">Loading the King James text and cross references…</p>
+  </main>
+  <footer class="site">
+    <p>King James Version (1769), public domain. Cross references from <a href="https://www.openbible.info/labs/cross-references/">OpenBible.info</a>, CC BY. Matthew Henry, <i>Commentary on the Whole Bible</i> (1708–1714), from the <a href="https://ccel.org/ccel/henry/mhc">Christian Classics Ethereal Library</a> edition.</p>
+  </footer>
+  <div id="announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="./src/read/main.ts"></script>
+</body>
+</html>
