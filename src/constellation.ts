@@ -39,6 +39,8 @@ export class Constellation {
 
   /** verses Henry cites in his comment on a verse, if his text for that book is loaded */
   henryTargets: ((verse: number) => number[]) | null = null;
+  /** when false, cards grow only Henry's branches, no OpenBible cross references */
+  showXrefs = true;
 
   open(bible: Bible, verse: number, x: number, y: number, now: number): CNode {
     this.root = {
@@ -61,8 +63,8 @@ export class Constellation {
     const ancestors = new Set<number>();
     for (let p: CNode | null = node; p; p = p.parent) ancestors.add(p.verse);
     const edges: number[] = [];
-    for (let e = a; e < z && edges.length < MAX_CHILDREN; e++) if (!ancestors.has(bible.xTarget[e])) edges.push(e);
-    node.hidden = z - a - edges.length;
+    if (this.showXrefs) for (let e = a; e < z && edges.length < MAX_CHILDREN; e++) if (!ancestors.has(bible.xTarget[e])) edges.push(e);
+    node.hidden = this.showXrefs ? z - a - edges.length : 0;
     const xSet = new Set(edges.map((e) => bible.xTarget[e]));
     const henry = (this.henryTargets?.(node.verse) ?? [])
       .filter((v) => !ancestors.has(v) && !xSet.has(v) && v !== node.verse)

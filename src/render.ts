@@ -50,7 +50,7 @@ export function render(ctx: CanvasRenderingContext2D, S: Scene, now: number): bo
   if (!conActive && S.settings.links && cellPx < 7) animating = drawBookLinks(ctx, S, now, bootT) || animating;
   if (!conActive && S.hoverVerse >= 0 && cellPx >= 1.5) {
     if (S.settings.henry) animating = drawHenryTraces(ctx, S, S.hoverVerse, now) || animating;
-    animating = drawTraces(ctx, S, S.hoverVerse, now) || animating;
+    if (S.settings.links) animating = drawTraces(ctx, S, S.hoverVerse, now) || animating;
   }
   if (conActive) animating = drawConstellation(ctx, S, now) || animating;
   if (S.hoverVerse >= 0 && !conActive) drawReticle(ctx, S, S.hoverVerse);
@@ -201,7 +201,9 @@ function drawGutter(ctx: CanvasRenderingContext2D, S: Scene, b: number, bx: numb
   const active = activeSection(S);
   const lw = Math.max(1, Math.min(2, s * 0.6));
 
-  if (H && H.bookFirst[b + 1] > H.bookFirst[b]) {
+  if (!S.settings.henry) {
+    // Henry layer off: chapter numbers only
+  } else if (H && H.bookFirst[b + 1] > H.bookFirst[b]) {
     const k0 = H.bookFirst[b], k1 = H.bookFirst[b + 1];
     // alternate two lanes so sections that meet mid-row stay distinct
     const lanes = [new Path2D(), new Path2D()];
