@@ -1,7 +1,7 @@
 import type { Bible } from "./data";
 import { refLabel, targetLabel, outDegree } from "./data";
 import type { Layout } from "./layout";
-import { CELL_W, CELL_H, PX, PY, GUTTER, HEADER, COL_GAP, heatOf, verseCenter } from "./layout";
+import { CELL_W, CELL_H, PX, PY, GUTTER, HEADER, heatOf, verseCenter } from "./layout";
 import { type Henry, henryBookIfReady, findSection, sectionTargets } from "./henry";
 import type { Camera } from "./camera";
 import type { CNode, Constellation } from "./constellation";
@@ -189,7 +189,7 @@ function activeSection(S: Scene): number {
   return v >= 0 ? H.sectionOf[v] : -1;
 }
 
-/** Chapter numbers and one amber bracket per Henry section, with headings in the column gap up close. */
+/** Chapter numbers and one amber bracket per Henry section. */
 function drawGutter(ctx: CanvasRenderingContext2D, S: Scene, b: number, bx: number, wy0: number, wy1: number) {
   const { L, cam } = S;
   const s = cam.scale;
@@ -244,22 +244,6 @@ function drawGutter(ctx: CanvasRenderingContext2D, S: Scene, b: number, bx: numb
         ctx.fillRect(sx - Math.max(1.5, (PX - CELL_W) * s * 0.55), cam.toScreenY(y), Math.max(1.5, s * 0.7), CELL_H * s);
       }
     }
-    // section headings in the gap to the left of the book
-    if (cellPx >= 24) {
-      const fs = Math.min(PY * s * 0.62, 12);
-      const maxW = (COL_GAP - 14) * s;
-      ctx.font = `${fs}px ${THEME.mono}`;
-      ctx.textAlign = "right";
-      ctx.textBaseline = "top";
-      for (let k = k0; k < k1; k++) {
-        const y = L.vy[H.start[k]];
-        if (y > wy1 || y + PY < wy0) continue;
-        const sy = cam.toScreenY(y);
-        ctx.fillStyle = k === active ? THEME.amber : rgba(THEME.amberRGB, 0.62);
-        ctx.fillText(fit(ctx, H.heading[k] || "§", maxW), bx - 8 * s, sy);
-      }
-      ctx.textAlign = "left";
-    }
   } else {
     // no commentary index: one bracket per chapter
     ctx.strokeStyle = rgba(THEME.amberRGB, 0.55);
@@ -285,16 +269,6 @@ function drawGutter(ctx: CanvasRenderingContext2D, S: Scene, b: number, bx: numb
     }
     ctx.textAlign = "left";
   }
-}
-
-function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text;
-  let lo = 0, hi = text.length;
-  while (lo < hi) {
-    const m = (lo + hi + 1) >> 1;
-    if (ctx.measureText(text.slice(0, m) + "…").width <= maxW) lo = m; else hi = m - 1;
-  }
-  return lo ? text.slice(0, lo).trimEnd() + "…" : "";
 }
 
 /** Amber traces from a Henry section to the verses he cites in it (once the book's text has loaded). */
@@ -508,12 +482,28 @@ function cutRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   ctx.closePath();
 }
 
+/** On desktop the selected card draws this much larger so its verse is easy to read.
+ * 1.8 still clears the ring of references around it (RING_R vs. card half-widths). */
+const FOCUS_GROW = 1.8;
+const DESKTOP_MIN_W = 721;
+let focusId = -1, focusT = 0;
+
+/** Scale factor for a node's card: 1, or growing toward FOCUS_GROW for the selected card on desktop. */
+function growOf(S: Scene, n: CNode, now: number) {
+  const f = S.con.focus;
+  if (!f || f !== n || S.cam.w < DESKTOP_MIN_W) return 1;
+  if (f.id !== focusId) { focusId = f.id; focusT = now; }
+  const t = S.settings.reducedMotion ? 1 : clamp01((now - focusT) / 320);
+  return 1 + (FOCUS_GROW - 1) * (1 - Math.pow(1 - t, 3));
+}
+
 export function nodeScreenRect(S: Scene, n: CNode, now: number) {
   const { cam } = S;
   const e = S.settings.reducedMotion ? 1 : easeOutBack(clamp01((now - n.born) / 380));
-  const w = CARD_W * n.s * cam.scale * e, h = CARD_H * n.s * cam.scale * e;
+  const g = growOf(S, n, now);
+  const w = CARD_W * n.s * cam.scale * e * g, h = CARD_H * n.s * cam.scale * e * g;
   const x = cam.toScreenX(n.x) - w / 2, y = cam.toScreenY(n.y) - h / 2;
-  return { x, y, w, h, e };
+  return { x, y, w, h, e, g };
 }
 
 function nodeAlpha(S: Scene, n: CNode, now: number) {
@@ -577,12 +567,15 @@ function drawConstellation(ctx: CanvasRenderingContext2D, S: Scene, now: number)
     ctx.restore();
   }
 
-  // nodes
-  for (const n of con.walk()) {
+  // nodes, with the selected card drawn last so its larger desktop size sits on top
+  const order = [...con.walk()];
+  const fi = con.focus ? order.indexOf(con.focus) : -1;
+  if (fi >= 0) order.push(order.splice(fi, 1)[0]);
+  for (const n of order) {
     const a = nodeAlpha(S, n, now);
     if (a <= 0) { if (now < n.born) animating = true; continue; }
     const r = nodeScreenRect(S, n, now);
-    if (r.e < 1 || a < 1) animating = true;
+    if (r.e < 1 || a < 1 || (r.g > 1 && r.g < FOCUS_GROW)) animating = true;
     if (r.x > cam.w || r.y > cam.h || r.x + r.w < 0 || r.y + r.h < 0) continue;
     ctx.globalAlpha = a;
     const isFocus = con.focus === n;

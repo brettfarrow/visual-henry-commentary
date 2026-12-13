@@ -49,7 +49,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   };
   let dpr = 1;
   let raf = 0;
-  const panelW = () => (window.innerWidth > 720 && !$("dossier").hidden ? Math.min(400, window.innerWidth * 0.4) + 32 : 0);
+  const panelW = () => (window.innerWidth > 720 && !$("dossier").hidden ? $("dossier").offsetWidth + 32 : 0);
   const panelH = () => (window.innerWidth <= 720 && !$("dossier").hidden ? window.innerHeight * 0.42 : 0);
 
   function resize() {
@@ -150,7 +150,33 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     S.selectedVerse = -1;
     $("dossier").hidden = true;
     setHash("");
+    saveState({ path: [] });
     request();
+  }
+
+  /** Reopen a saved selection: the root verse, then each card down the saved path, as far as it still exists. */
+  async function restorePath(path: number[]) {
+    const ready = (v: number) => {
+      const k = henry && S.settings.henry ? henry.sectionOf[v] : -1;
+      return k >= 0 ? loadHenryBook(base, bible.books[henry!.bookOfSection[k]].code) : Promise.resolve(null);
+    };
+    const valid = path.filter((v) => Number.isInteger(v) && v >= 0 && v < bible.text.length);
+    if (!valid.length) return;
+    await ready(valid[0]);
+    const now = performance.now();
+    const [x, y] = verseCenter(L, valid[0]);
+    S.selectedVerse = valid[0];
+    let node = con.open(bible, valid[0], x, y, now);
+    for (const v of valid.slice(1)) {
+      const next = node.children.find((c) => c.verse === v && !c.dying);
+      if (!next) break;
+      await ready(v);
+      con.expand(bible, next, performance.now());
+      node = next;
+    }
+    con.focus = node;
+    showDossier(node);
+    frame(con.bounds(node));
   }
 
   function showDossier(n: CNode) {
@@ -186,6 +212,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     $("dossier").hidden = false;
     $("dossier").scrollTop = 0;
     setHash(`${book.code}-${bible.chapterOf[v]}-${bible.verseOf[v]}`);
+    saveState({ path: path.map((p) => p.verse) });
   }
 
   // ---------- Matthew Henry ----------
@@ -410,26 +437,60 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     $("chips").append(b);
   }
 
-  const toggle = (id: string, fn: (on: boolean) => void) => {
-    const el = $(id);
-    el.onclick = () => { el.classList.toggle("on"); fn(el.classList.contains("on")); request(); };
+  const toggles: Record<"links" | "henry" | "scan", [string, (on: boolean) => void]> = {
+    links: ["t-links", (on) => (S.settings.links = on)],
+    henry: ["t-henry", (on) => (S.settings.henry = on)],
+    scan: ["t-scan", (on) => document.body.classList.toggle("noscan", !on)],
   };
-  toggle("t-links", (on) => (S.settings.links = on));
-  toggle("t-henry", (on) => (S.settings.henry = on));
-  toggle("t-scan", (on) => document.body.classList.toggle("noscan", !on));
+  const setToggle = (key: keyof typeof toggles, on: boolean) => {
+    const [id, fn] = toggles[key];
+    $(id).classList.toggle("on", on);
+    fn(on);
+  };
+  for (const key of Object.keys(toggles) as (keyof typeof toggles)[]) {
+    const el = $(toggles[key][0]);
+    el.onclick = () => { setToggle(key, !el.classList.contains("on")); saveState({ [key]: el.classList.contains("on") }); request(); };
+  }
   $("t-home").onclick = () => { closeAll(); cam.flyTo(home(), performance.now(), reducedMotion); request(); };
+  $("t-reset").onclick = () => {
+    for (const key of Object.keys(toggles) as (keyof typeof toggles)[]) setToggle(key, true);
+    closeAll();
+    clearState();
+    cam.flyTo(home(), performance.now(), reducedMotion);
+    request();
+  };
 
   window.addEventListener("resize", resize);
   resize();
   cam.set(home());
 
-  // deep link: #JHN.1.1
+  // saved toggles, then a deep link (#JHN.1.1) or else the saved selection
+  const saved = loadState();
+  for (const key of Object.keys(toggles) as (keyof typeof toggles)[]) if (saved[key] === false) setToggle(key, false);
   const m = location.hash.match(/^#([1-3]?[A-Z]{2,3})[.-](\d+)[.-](\d+)$/i);
-  if (m) {
-    const v = parseRef(bible, `${m[1]} ${m[2]}:${m[3]}`);
-    if (v !== null) setTimeout(() => openAt(v), reducedMotion ? 0 : 900);
-  }
+  const linked = m ? parseRef(bible, `${m[1]} ${m[2]}:${m[3]}`) : null;
+  if (linked !== null) setTimeout(() => openAt(linked), reducedMotion ? 0 : 900);
+  else if (saved.path?.length) setTimeout(() => restorePath(saved.path!), reducedMotion ? 0 : 900);
   request();
+}
+
+// ---------- saved state (localStorage) ----------
+interface SavedState { path?: number[]; links?: boolean; henry?: boolean; scan?: boolean }
+const STATE_KEY = "henry-codex:state:v1";
+
+function loadState(): SavedState {
+  try {
+    const v = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch { return {}; }
+}
+
+function saveState(patch: SavedState) {
+  try { localStorage.setItem(STATE_KEY, JSON.stringify({ ...loadState(), ...patch })); } catch { /* storage off or full */ }
+}
+
+function clearState() {
+  try { localStorage.removeItem(STATE_KEY); } catch { /* storage off */ }
 }
 
 function setHash(h: string) {
