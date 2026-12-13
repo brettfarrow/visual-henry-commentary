@@ -18,8 +18,7 @@ canvas#map.grab { cursor: grabbing; }
 .logo span { color: var(--signal); }
 .cursor { display: inline-block; width: .55em; height: 1em; margin-left: 4px; background: var(--cyan); vertical-align: -2px; animation: blink 1.05s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.sub { font-size: 10px; letter-spacing: .12em; color: var(--dim); margin-top: 4px; text-transform: uppercase; }
-.goto { display: flex; align-items: center; gap: 6px; border: 1px solid rgba(63,224,255,.45); background: rgba(6,14,24,.8); padding: 6px 10px; clip-path: polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px); }
+.goto { --cut: 8px; --edge: rgba(63,224,255,.45); --fill: rgba(6,14,24,.8); display: flex; align-items: center; gap: 6px; border: 1px solid var(--edge); padding: 6px 10px; }
 .goto label { color: var(--cyan); font-size: 11px; letter-spacing: .1em; }
 .goto input { background: transparent; border: 0; outline: 0; color: var(--ink); font: 13px var(--mono); width: 150px; caret-color: var(--signal); }
 .chips { top: 64px; display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; gap: 6px;
@@ -34,11 +33,22 @@ canvas#map.grab { cursor: grabbing; }
 .readout { font-size: 10.5px; line-height: 1.55; color: var(--dim); letter-spacing: .06em; white-space: pre; text-shadow: 0 0 6px #000; }
 .readout b { color: var(--cyan); font-weight: 600; }
 
+/* Cut corners: clip-path trims the border off the two diagonals, so each diagonal is
+   redrawn as a 1px line of the border colour just inside the cut. */
+.goto, .dossier, .reader {
+  clip-path: polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
+  background:
+    linear-gradient(to bottom right, transparent 50%, var(--edge) 50%, var(--edge) calc(50% + 1.2px), transparent calc(50% + 1.2px))
+      top left / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(to top left, transparent 50%, var(--edge) 50%, var(--edge) calc(50% + 1.2px), transparent calc(50% + 1.2px))
+      bottom right / var(--cut) var(--cut) no-repeat border-box,
+    var(--fill);
+}
+
 /* No backdrop-filter and no resting transform: both push the panel onto its own GPU layer,
    where Chrome draws its text with coarser antialiasing. */
 .dossier { position: fixed; z-index: 3; top: 96px; right: 16px; bottom: 64px; width: min(480px, 40vw); overflow: auto;
-  background: rgba(5,12,21,.97); border: 1px solid rgba(63,224,255,.4); padding: 14px 16px 18px;
-  clip-path: polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+  --cut: 14px; --edge: rgba(63,224,255,.4); --fill: rgba(5,12,21,.97); border: 1px solid var(--edge); padding: 14px 16px 18px;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
   transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s; }
 .dossier[hidden] { display: block; transform: translateX(110%); opacity: 0; pointer-events: none; }
@@ -56,8 +66,7 @@ canvas#map.grab { cursor: grabbing; }
 /* chapter reader: the main column, left of the dossier */
 .reader { position: fixed; z-index: 3; top: 96px; bottom: 64px; right: calc(min(480px, 40vw) + 32px);
   width: min(620px, calc(100vw - min(480px, 40vw) - 64px)); overflow: auto;
-  background: rgba(5,12,21,.97); border: 1px solid rgba(63,224,255,.4); padding: 0 22px 22px;
-  clip-path: polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+  --cut: 14px; --edge: rgba(63,224,255,.4); --fill: rgba(5,12,21,.97); border: 1px solid var(--edge); padding: 0 22px 22px;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 .reader[hidden] { display: none; }
 .r-head { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 14px 0 10px; margin-bottom: 4px;
@@ -112,14 +121,13 @@ canvas#map.grab { cursor: grabbing; }
   .xrefs .t { font-size: 14.5px; }
 }
 @media (max-width: 720px) {
-  .sub { display: none; }
   .goto input { width: 104px; }
   .chips { top: 50px; }
   .dossier { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 42vh; border-left: 0; border-right: 0; border-bottom: 0;
-    clip-path: none; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+    clip-path: none; background: var(--fill); padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .dossier[hidden] { transform: translateY(110%); }
   .reader { top: max(50px, env(safe-area-inset-top)); left: 0; right: 0; bottom: 0; width: auto; z-index: 4;
-    border-left: 0; border-right: 0; clip-path: none; padding: 0 16px max(18px, env(safe-area-inset-bottom)); }
+    border-left: 0; border-right: 0; clip-path: none; background: var(--fill); padding: 0 16px max(18px, env(safe-area-inset-bottom)); }
   .r-text p { font-size: 18.5px; }
   .chips { grid-template-columns: repeat(3, 1fr); }
   .hud-bottom .readout { font-size: 9.5px; }

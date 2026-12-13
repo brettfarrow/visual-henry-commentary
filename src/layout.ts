@@ -15,6 +15,8 @@ export const CH_GAP = 0.5 * PY;
 export const BOOK_GAP = 3 * PY;
 export const COL_GAP = 7 * PX;
 export const BOOK_W = GUTTER + COLS * PX;
+/** books that always start a new column (Hebrews through Revelation share the last one) */
+const BREAK_BEFORE = new Set(["HEB"]);
 
 export interface BookRect { x: number; y: number; w: number; h: number }
 
@@ -46,10 +48,11 @@ export function buildLayout(bible: Bible): Layout {
   });
   const total = heights.reduce((a, h) => a + h + BOOK_GAP, 0);
   const tallest = Math.max(...heights);
+  const breaks = bible.books.map((b) => BREAK_BEFORE.has(b.code));
   // pick a column height that yields a roughly 4:3 landscape map, never shorter than the tallest book
   let colH = tallest;
   for (let target = tallest; target < total; target += PY * 10) {
-    const cols = countColumns(heights, target);
+    const cols = countColumns(heights, target, breaks);
     const w = cols * (BOOK_W + COL_GAP);
     if (w / target <= 1.35) { colH = target; break; }
   }
@@ -61,7 +64,7 @@ export function buildLayout(bible: Bible): Layout {
   const chapterH: Float32Array[] = [];
   let cx = 0, cy = 0, maxY = 0;
   bible.books.forEach((b, bi) => {
-    if (cy > 0 && cy + heights[bi] > colH) { cx += BOOK_W + COL_GAP; cy = 0; }
+    if (cy > 0 && (breaks[bi] || cy + heights[bi] > colH)) { cx += BOOK_W + COL_GAP; cy = 0; }
     books.push({ x: cx, y: cy, w: BOOK_W, h: heights[bi] });
     rowStart[bi] = rows.length;
     let y = cy + HEADER;
@@ -104,10 +107,11 @@ export function buildLayout(bible: Bible): Layout {
   return { vx, vy, books, rowStart, rowY, rowFirst, rowCount, rowHeat, chapterY, chapterH, width: cx + BOOK_W, height: maxY - BOOK_GAP };
 }
 
-function countColumns(heights: number[], colH: number): number {
+function countColumns(heights: number[], colH: number, breaks: boolean[]): number {
   let cols = 1, cy = 0;
-  for (const h of heights) {
-    if (cy > 0 && cy + h > colH) { cols++; cy = 0; }
+  for (let i = 0; i < heights.length; i++) {
+    const h = heights[i];
+    if (cy > 0 && (breaks[i] || cy + h > colH)) { cols++; cy = 0; }
     cy += h + BOOK_GAP;
   }
   return cols;

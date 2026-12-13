@@ -9,7 +9,8 @@ show's art or UI.
 
 1. **Every verse has an address.** The canon is laid out once, deterministically,
    like pages of a book: books flow into columns, chapters are rows, verses are
-   cells read left to right. A cross reference is a real distance on the map, so
+   cells read left to right. Hebrews always starts a new column, so Hebrews
+   through Revelation share the last one. A cross reference is a real distance on the map, so
    "Isaiah 53 → Matthew 8" is a long magenta jump across the field and
    "John 1:1 → John 1:14" is a short hop.
 2. **Zoom is the only navigation verb.** Overview, book, chapter, verse, and every
@@ -53,7 +54,7 @@ Driven by `cellPx`, the on-screen width of one verse cell.
 |---|---|---|
 | **L0 Canon** | < 2.5 | Each chapter row as one bar tinted by average heat. Large book codes. Book-to-book reference arcs (top 160 pairs by votes) with slow flowing dashes. |
 | **L1 Book** | 2.5–24 | Individual verse cells (heat colour), book headers, chapter numbers, amber commentary bracket per Henry section in the gutter (two alternating lanes; the hovered or selected section is lit and washed amber), with a notch before each section's first verse. Hover a cell to trace its references across the map, plus dotted amber traces from its Henry section to every verse he cites there (once that book's text has loaded). |
-| **L2 Chapter** | 24–90 | Verse numbers inside cells; Henry's section headings in the column gap left of each book. |
+| **L2 Chapter** | 24–90 | Verse numbers inside cells; Henry's section brackets in the gutter left of each book. |
 | **L3 Verse** | ≥ 90 | Cells become text panes: reference, out-degree, KJV text with italics, heat stripe. |
 | **RX Recursive** | on select | Map dims to 22%; the selected verse grows a ring of its strongest references, each expandable into its own fan. |
 
