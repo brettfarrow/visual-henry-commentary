@@ -10,8 +10,10 @@
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <meta name="claude:search" content="A zoomable canvas map of the whole King James Bible drawn as a glowing terminal display. Zoom from all 66 books down to verse text, trace cross references as magenta lines across the map, and expand any reference recursively into a shrinking tree. A visual companion to Matthew Henry's commentary, like a hypertext Bible explorer or a network graph of Scripture." />
   <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" href="./src/skiplink.css" />
 </head>
 <body>
+  <a class="skip-text" href="./read.html">Text version for keyboard and screen readers</a>
   <canvas id="map" aria-label="Zoomable map of the King James Bible with cross references"></canvas>
 
   <header class="hud hud-top">
@@ -80,5 +82,6 @@
 
   <div id="boot" class="boot"><pre id="boot-log"></pre></div>
   <script type="module" src="./src/main.ts"></script>
+  <script type="module" src="./src/skiplink.ts"></script>
 </body>
 </html>
