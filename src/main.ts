@@ -1,5 +1,6 @@
 import { loadBible, parseRef, refLabel, targetLabel, type Bible } from "./data";
-import { buildLayout, hitVerse, verseCenter, CELL_W, GUTTER, HEADER, type Layout } from "./layout";
+import { buttonsBox, homeView, isCovered, type Box } from "./chipcover";
+import { buildLayout, hitVerse, verseCenter, CELL_W, type Layout } from "./layout";
 import { Camera } from "./camera";
 import { Constellation, type CNode } from "./constellation";
 import { render, pickNode, type Scene } from "./render";
@@ -65,7 +66,8 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     request();
   }
 
-  const home = () => cam.fit(-40, -40, L.width + 80, L.height + 80, 0.94);
+  /** the whole canon, framed beside or below the suggested-verse chips so they stay clear */
+  const home = () => homeView(L, cam, buttonsBox($("chips")));
 
   /** frame a world box in the part of the screen the dossier doesn't cover */
   function frame(b: { x: number; y: number; w: number; h: number }, pad = 0.86) {
@@ -95,22 +97,13 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   }
 
   /** Hide the suggested-verse chips while any book's drawn content sits under them. */
-  let chipBox: DOMRect | null = null, chipsCovered = false;
+  let chipBox: Box | null = null, chipsCovered = false;
   function updateChipCover() {
     const chips = $("chips");
     if (chips.hidden) return;
-    if (!chipBox) chipBox = chips.getBoundingClientRect();
-    const cb = chipBox, m = -2, s = cam.scale; // m < 0: needs a real overlap, not a touch
-    // header text and gutter (chapter numbers, brackets) start drawing just past the overview zoom
-    const extras = s > 0.21;
-    let covered = false;
-    for (let b = 0; b < L.books.length && !covered; b++) {
-      const r = L.books[b];
-      const x0 = cam.toScreenX(r.x + (extras ? GUTTER * 0.3 : GUTTER));
-      const y0 = cam.toScreenY(extras ? r.y + HEADER * 0.25 : L.rowY[L.rowStart[b]]);
-      const x1 = cam.toScreenX(r.x + r.w), y1 = cam.toScreenY(r.y + r.h);
-      covered = x0 < cb.right + m && x1 > cb.left - m && y0 < cb.bottom + m && y1 > cb.top - m;
-    }
+    chipBox ??= buttonsBox(chips);
+    if (!chipBox) return;
+    const covered = isCovered(L, cam, chipBox);
     if (covered !== chipsCovered) { chipsCovered = covered; chips.classList.toggle("covered", covered); }
   }
 
