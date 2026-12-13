@@ -28,6 +28,11 @@ export interface Scene {
 const HEAT_BUCKETS = 12;
 const bucketColors = Array.from({ length: HEAT_BUCKETS }, (_, i) => heat((i + 0.5) / HEAT_BUCKETS, 0.9));
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const smoothstep = (v: number) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+/** Zoom range over which a book's code moves from the overview label into its header. */
+const LABEL_S0 = 0.2, LABEL_S1 = 0.6;
+/** Label colour from the overview's near-white ink (t=0) to the header's cyan (t=1). */
+const mixInk = (t: number) => `rgb(${Math.round(217 + (63 - 217) * t)},${Math.round(246 + (224 - 246) * t)},255)`;
 const easeOutBack = (t: number) => { const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -84,7 +89,10 @@ function drawMap(ctx: CanvasRenderingContext2D, S: Scene, alpha: number, bootT: 
   const wy0 = cam.toWorldY(0), wy1 = cam.toWorldY(cam.h);
   const paths = Array.from({ length: HEAT_BUCKETS }, () => new Path2D());
   const textCells: number[] = [];
-  const overviewLabels: number[] = [];
+  const labels: number[] = [];
+  // 0 = big centred code over the block (overview), 1 = code sits in the book header.
+  // Eased in log-zoom so the label travels and shrinks smoothly instead of switching.
+  const labelT = smoothstep((Math.log(s) - Math.log(LABEL_S0)) / (Math.log(LABEL_S1) - Math.log(LABEL_S0)));
   const bookCount = bible.books.length;
   const showText = cellPx >= 90;
 
@@ -98,24 +106,22 @@ function drawMap(ctx: CanvasRenderingContext2D, S: Scene, alpha: number, bootT: 
 
     const bx = cam.toScreenX(r.x), by = cam.toScreenY(r.y);
     const bw = r.w * s;
-    // header
-    if (HEADER * s >= 12) {
-      const hs = Math.min(HEADER * s * 0.42, 30);
-      ctx.fillStyle = THEME.cyan;
-      ctx.font = `600 ${hs}px ${THEME.mono}`;
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(bible.books[b].code, bx + GUTTER * s, by + HEADER * s * 0.55);
+    // header: book name and rule fade in as the code label (drawn below) settles into place
+    const hs = Math.min(HEADER * s * 0.42, 30);
+    if (labelT > 0 && hs * 0.55 >= 3) {
+      ctx.globalAlpha = alpha * labelT;
       ctx.fillStyle = THEME.inkDim;
       ctx.font = `${hs * 0.55}px ${THEME.mono}`;
+      ctx.textBaseline = "alphabetic";
       ctx.fillText(`${bible.books[b].name.toUpperCase()}  //  ${bible.books[b].chapters.length} CH`, bx + GUTTER * s + hs * 2.6, by + HEADER * s * 0.55);
       ctx.strokeStyle = rgba(THEME.cyanRGB, 0.35);
       ctx.beginPath();
       ctx.moveTo(bx + GUTTER * s, by + HEADER * s * 0.72);
       ctx.lineTo(bx + bw, by + HEADER * s * 0.72);
       ctx.stroke();
-    } else if (bw < 260) {
-      overviewLabels.push(b);
+      ctx.globalAlpha = alpha;
     }
+    labels.push(b);
 
     // rows (binary search the first visible one)
     let lo = L.rowStart[b], hi = L.rowStart[b + 1] - 1;
@@ -160,23 +166,32 @@ function drawMap(ctx: CanvasRenderingContext2D, S: Scene, alpha: number, bootT: 
     ctx.strokeRect(sx - 2, sy - 2, Math.max(4, cellPx) + 4, Math.max(3, CELL_H * s) + 4);
   }
 
-  // overview labels on top of the blocks
-  if (overviewLabels.length) {
-    ctx.textAlign = "center";
+  // book codes on top of the blocks, moving from the overview spot into the header
+  if (labels.length) {
     ctx.textBaseline = "middle";
-    for (const b of overviewLabels) {
-      const r = L.books[b];
-      const w = r.w * s;
-      const fs = Math.max(7, Math.min(w * 0.26, 34));
-      const cx = cam.toScreenX(r.x + r.w / 2 + GUTTER / 2), cy = cam.toScreenY(r.y + Math.min(r.h / 2, 30 * PY));
-      ctx.font = `700 ${fs}px ${THEME.mono}`;
-      const tw = ctx.measureText(bible.books[b].code).width;
-      ctx.fillStyle = "rgba(4,6,11,0.72)";
-      ctx.fillRect(cx - tw / 2 - 4, cy - fs * 0.62, tw + 8, fs * 1.24);
-      ctx.fillStyle = THEME.ink;
-      ctx.fillText(bible.books[b].code, cx, cy);
-    }
     ctx.textAlign = "left";
+    for (const b of labels) {
+      const r = L.books[b];
+      const code = bible.books[b].code;
+      // overview: centred on the block, sized to its width
+      const fsA = Math.max(7, Math.min(r.w * s * 0.26, 34));
+      const cxA = cam.toScreenX(r.x + r.w / 2 + GUTTER / 2), cyA = cam.toScreenY(r.y + Math.min(r.h / 2, 30 * PY));
+      // header: left-aligned after the gutter, on the header baseline
+      const fsB = Math.min(HEADER * s * 0.42, 30);
+      const xB = cam.toScreenX(r.x + GUTTER), cyB = cam.toScreenY(r.y + HEADER * 0.55) - fsB * 0.36;
+      const fs = fsA + (fsB - fsA) * labelT;
+      if (fs < 4) continue;
+      ctx.font = `${labelT < 0.5 ? 700 : 600} ${fs}px ${THEME.mono}`;
+      const tw = ctx.measureText(code).width;
+      const x = (cxA - tw / 2) + (xB - (cxA - tw / 2)) * labelT;
+      const cy = cyA + (cyB - cyA) * labelT;
+      if (labelT < 1) {
+        ctx.fillStyle = `rgba(4,6,11,${0.72 * (1 - labelT)})`;
+        ctx.fillRect(x - 4, cy - fs * 0.62, tw + 8, fs * 1.24);
+      }
+      ctx.fillStyle = labelT < 1 ? mixInk(labelT) : THEME.cyan;
+      ctx.fillText(code, x, cy);
+    }
   }
   ctx.globalAlpha = 1;
 }

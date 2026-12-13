@@ -18,7 +18,7 @@ canvas#map.grab { cursor: grabbing; }
 .logo span { color: var(--signal); }
 .cursor { display: inline-block; width: .55em; height: 1em; margin-left: 4px; background: var(--cyan); vertical-align: -2px; animation: blink 1.05s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.goto { --cut: 8px; --edge: rgba(63,224,255,.45); --fill: rgba(6,14,24,.8); display: flex; align-items: center; gap: 6px; border: 1px solid var(--edge); padding: 6px 10px; }
+.goto { display: flex; align-items: center; gap: 6px; padding: 0 1px; }
 .goto label { color: var(--cyan); font-size: 11px; letter-spacing: .1em; }
 .goto input { background: transparent; border: 0; outline: 0; color: var(--ink); font: 13px var(--mono); width: 150px; caret-color: var(--signal); }
 .chips { top: 64px; display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; gap: 6px;
@@ -33,22 +33,17 @@ canvas#map.grab { cursor: grabbing; }
 .readout { font-size: 10.5px; line-height: 1.55; color: var(--dim); letter-spacing: .06em; white-space: pre; text-shadow: 0 0 6px #000; }
 .readout b { color: var(--cyan); font-weight: 600; }
 
-/* Cut corners: clip-path trims the border off the two diagonals, so each diagonal is
-   redrawn as a 1px line of the border colour just inside the cut. */
-.goto, .dossier, .reader {
-  clip-path: polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
-  background:
-    linear-gradient(to bottom right, transparent 50%, var(--edge) 50%, var(--edge) calc(50% + 1.2px), transparent calc(50% + 1.2px))
-      top left / var(--cut) var(--cut) no-repeat border-box,
-    linear-gradient(to top left, transparent 50%, var(--edge) 50%, var(--edge) calc(50% + 1.2px), transparent calc(50% + 1.2px))
-      bottom right / var(--cut) var(--cut) no-repeat border-box,
-    var(--fill);
-}
+/* Cut-corner frames: an SVG border image draws the whole frame, fill included, so the
+   two diagonals get the same weight as the straight edges (no clip-path, which used to
+   trim the border off the diagonals). The border is as wide as the corner, so content
+   never reaches the cut-off triangles. */
+.dossier, .reader { border: 16px solid transparent; border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34'%3E%3Cpath d='M14 0H34V20L20 34H0V14Z' fill='rgb(5,12,21)' fill-opacity='.97'/%3E%3Cpath d='M14 0H34V20L20 34H0V14ZM14.63 1H33V19.37L19.37 33H1V14.63Z' fill-rule='evenodd' fill='rgb(63,224,255)' fill-opacity='.4'/%3E%3C/svg%3E") 16 fill / 16px stretch; background: none; }
+.goto { border: 10px solid transparent; border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M8 0H22V14L14 22H0V8Z' fill='rgb(6,14,24)' fill-opacity='.8'/%3E%3Cpath d='M8 0H22V14L14 22H0V8ZM8.63 1H21V13.37L13.37 21H1V8.63Z' fill-rule='evenodd' fill='rgb(63,224,255)' fill-opacity='.45'/%3E%3C/svg%3E") 10 fill / 10px stretch; background: none; }
 
 /* No backdrop-filter and no resting transform: both push the panel onto its own GPU layer,
    where Chrome draws its text with coarser antialiasing. */
 .dossier { position: fixed; z-index: 3; top: 96px; right: 16px; bottom: 64px; width: min(480px, 40vw); overflow: auto;
-  --cut: 14px; --edge: rgba(63,224,255,.4); --fill: rgba(5,12,21,.97); border: 1px solid var(--edge); padding: 14px 16px 18px;
+  padding: 0 1px 3px;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
   transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s; }
 .dossier[hidden] { display: block; transform: translateX(110%); opacity: 0; pointer-events: none; }
@@ -66,10 +61,10 @@ canvas#map.grab { cursor: grabbing; }
 /* chapter reader: the main column, left of the dossier */
 .reader { position: fixed; z-index: 3; top: 96px; bottom: 64px; right: calc(min(480px, 40vw) + 32px);
   width: min(620px, calc(100vw - min(480px, 40vw) - 64px)); overflow: auto;
-  --cut: 14px; --edge: rgba(63,224,255,.4); --fill: rgba(5,12,21,.97); border: 1px solid var(--edge); padding: 0 22px 22px;
+  padding: 0 7px 7px;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 .reader[hidden] { display: none; }
-.r-head { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 14px 0 10px; margin-bottom: 4px;
+.r-head { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 0 0 10px; margin-bottom: 4px;
   background: rgba(5,12,21,.98); border-bottom: 1px solid rgba(63,224,255,.15); }
 .r-head h2 { flex: 1; font-size: 18px; margin: 0; color: var(--cyan); letter-spacing: .06em; text-align: center; }
 .r-nav { font: 18px var(--mono); color: var(--cyan); background: none; border: 1px solid rgba(63,224,255,.35); width: 32px; height: 28px; cursor: pointer; }
@@ -124,10 +119,11 @@ canvas#map.grab { cursor: grabbing; }
   .goto input { width: 104px; }
   .chips { top: 50px; }
   .dossier { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 42vh; border-left: 0; border-right: 0; border-bottom: 0;
-    clip-path: none; background: var(--fill); padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+    border-image: none; border-top: 1px solid rgba(63,224,255,.4); background: rgba(5,12,21,.97); padding: 14px 16px max(18px, env(safe-area-inset-bottom)); }
   .dossier[hidden] { transform: translateY(110%); }
   .reader { top: max(50px, env(safe-area-inset-top)); left: 0; right: 0; bottom: 0; width: auto; z-index: 4;
-    border-left: 0; border-right: 0; clip-path: none; background: var(--fill); padding: 0 16px max(18px, env(safe-area-inset-bottom)); }
+    border: 0; border-top: 1px solid rgba(63,224,255,.4); border-image: none; background: rgba(5,12,21,.97); padding: 0 16px max(18px, env(safe-area-inset-bottom)); }
+  .r-head { padding-top: 14px; }
   .r-text p { font-size: 18.5px; }
   .chips { grid-template-columns: repeat(3, 1fr); }
   .hud-bottom .readout { font-size: 9.5px; }
