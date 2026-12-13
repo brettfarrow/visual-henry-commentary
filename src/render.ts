@@ -275,7 +275,8 @@ function drawGutter(ctx: CanvasRenderingContext2D, S: Scene, b: number, bx: numb
   }
 
   if (PY * s >= 7) {
-    const fs = Math.min(PY * s * 0.75, 15);
+    // at least 9px where the row has room, so chapter numbers stay legible on a phone
+    const fs = Math.min(Math.max(PY * s * 0.75, 9), PY * s, 15);
     ctx.font = `${fs}px ${THEME.mono}`;
     ctx.fillStyle = THEME.inkDim;
     ctx.textAlign = "right";
@@ -336,7 +337,7 @@ function drawHenryTraces(ctx: CanvasRenderingContext2D, S: Scene, src: number, n
 function drawVerseNumbers(ctx: CanvasRenderingContext2D, S: Scene, wy0: number, wy1: number, wx0: number, wx1: number) {
   const { bible, L, cam } = S;
   const s = cam.scale;
-  const fs = Math.min(CELL_H * s * 0.62, 13);
+  const fs = Math.min(Math.max(CELL_H * s * 0.62, 9), CELL_H * s * 0.9, 13);
   ctx.font = `${fs}px ${THEME.mono}`;
   ctx.textBaseline = "middle";
   for (let b = 0; b < bible.books.length; b++) {
@@ -605,7 +606,7 @@ function drawConstellation(ctx: CanvasRenderingContext2D, S: Scene, now: number)
     if (r.w < 70) {
       ctx.fillStyle = rgba(color, 0.95);
       ctx.fillRect(r.x + r.w / 2 - 2.5, r.y + r.h / 2 - 2.5, 5, 5);
-      ctx.font = `${Math.max(8, Math.min(11, r.w / 5))}px ${THEME.mono}`;
+      ctx.font = `${Math.max(9, Math.min(11, r.w / 5))}px ${THEME.mono}`;
       ctx.textAlign = "center"; ctx.textBaseline = "top";
       ctx.fillStyle = THEME.ink;
       ctx.fillText(refLabel(bible, n.verse), r.x + r.w / 2, r.y + r.h / 2 + 5);
@@ -684,13 +685,19 @@ function drawReticle(ctx: CanvasRenderingContext2D, S: Scene, v: number) {
   ctx.restore();
 }
 
-export function pickNode(S: Scene, sx: number, sy: number, now: number): CNode | null {
+/** The card under a point. With slop (touch), a near miss within that many px picks the closest card. */
+export function pickNode(S: Scene, sx: number, sy: number, now: number, slop = 0): CNode | null {
   let hit: CNode | null = null;
+  let near: CNode | null = null, nearD = slop;
   for (const n of S.con.walk()) {
     if (n.dying || now < n.born) continue;
     const r = nodeScreenRect(S, n, now);
     const pad = r.w < 16 ? 8 : 0;
     if (sx >= r.x - pad && sx <= r.x + r.w + pad && sy >= r.y - pad && sy <= r.y + r.h + pad) hit = n;
+    else if (slop) {
+      const d = Math.hypot(Math.max(r.x - sx, 0, sx - r.x - r.w), Math.max(r.y - sy, 0, sy - r.y - r.h));
+      if (d <= nearD) { near = n; nearD = d; }
+    }
   }
-  return hit;
+  return hit ?? near;
 }

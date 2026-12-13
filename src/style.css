@@ -150,6 +150,42 @@ canvas#map.grab { cursor: grabbing; }
   .henry h3 { font-size: 12px; }
   .henry .more, .henry summary { font-size: 12.5px; padding: 8px 10px; }
 }
+/* Phones and other touch screens: finger-sized targets, and a dark band behind the
+   top and bottom bars so the map doesn't run under the title, GOTO, readout and buttons.
+   The bands keep pointer-events off, so the map can still be dragged through them. */
+@media (max-width: 720px), (pointer: coarse) {
+  .hud-top { background: linear-gradient(to bottom, rgba(4,6,11,.94) 0, rgba(4,6,11,.94) calc(100% - 18px), rgba(4,6,11,0)); padding-bottom: 22px; align-items: center; }
+  .hud-bottom { background: linear-gradient(to top, rgba(4,6,11,.94) 0, rgba(4,6,11,.94) calc(100% - 18px), rgba(4,6,11,0)); padding-top: 22px; }
+  .logo { font-size: 16px; }
+  .goto label { font-size: 12px; }
+  .goto input { font-size: 16px; }
+  .chips button, .toggles button, .d-actions button { font-size: 12px; min-height: 40px; padding: 0 12px; }
+  .d-path { font-size: 12.5px; line-height: 2; }
+  .d-path button { padding: 6px 2px; }
+  .d-close { font-size: 26px; min-width: 44px; min-height: 44px; margin: -10px -12px 0 0; }
+  .d-chapter { font-size: 12.5px; padding: 8px 0 4px; margin: -8px 0 14px; }
+  .r-nav { width: 44px; height: 40px; }
+  .henry .href { padding: 4px 0; }
+  .xrefs li { padding: 10px 0; }
+  .xrefs .r { font-size: 12.5px; }
+  .xrefs .r small { font-size: 11px; }
+  .xrefs .t { font-size: 15.5px; }
+  .legend { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px); font-size: 12.5px; }
+  .l-head { font-size: 12px; }
+  .l-note { font-size: 11.5px; }
+}
+/* Phones: the buttons get a full-width row of their own, with the readout under them. */
+@media (max-width: 720px) {
+  .hud-top { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  .goto input { width: 112px; }
+  .chips { top: 0; padding-top: calc(max(12px, env(safe-area-inset-top)) + 58px); gap: 8px; }
+  .chips button { min-height: 44px; font-size: 13px; }
+  .hud-bottom { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+  .toggles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .toggles button { min-height: 44px; padding: 0 4px; font-size: 12px; }
+  .hud-bottom .readout { font-size: 10px; text-shadow: none; }
+  .legend { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px); }
+}
 @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } .dossier { transition: none; } }
 .credit { font-size: 9.5px; color: var(--faint); margin: 16px 0 0; letter-spacing: .04em; }
 .credit a { color: var(--dim); }
