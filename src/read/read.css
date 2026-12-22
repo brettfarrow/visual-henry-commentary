@@ -107,6 +107,7 @@ button { font: 600 1rem var(--sans); color: var(--bg); background: var(--link); 
   padding: .55rem 1.1rem; min-height: 2.75rem; cursor: pointer; }
 button:hover { text-decoration: underline; }
 .error { color: var(--error); font-weight: 600; margin: .5rem 0 0; }
+.error:empty { display: none; }
 
 /* Scripture */
 .kjv { font-family: var(--serif); font-size: 1.15rem; line-height: 1.65; }

@@ -16,7 +16,7 @@ canvas#map.grab { cursor: grabbing; }
 .hud-bottom { bottom: 0; justify-content: space-between; align-items: flex-end; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .logo { font-weight: 700; letter-spacing: .14em; font-size: 15px; color: var(--cyan); text-shadow: 0 0 12px rgba(63,224,255,.45); }
 .logo span { color: var(--signal); }
-.cursor { display: inline-block; width: .55em; height: 1em; margin-left: 4px; background: var(--cyan); vertical-align: -2px; animation: blink 1.05s steps(1) infinite; }
+.cursor { display: inline-block; width: .55em; height: 1em; margin-left: 4px; background: var(--cyan); vertical-align: -2px; animation: blink 1.05s steps(1) 4; } /* 4 blinks, ~4.2s: WCAG 2.2.2 allows blinking up to 5s */
 @keyframes blink { 50% { opacity: 0; } }
 .goto { display: flex; align-items: center; gap: 6px; padding: 0 1px; }
 .goto label { color: var(--cyan); font-size: 11px; letter-spacing: .1em; }

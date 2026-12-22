@@ -130,8 +130,20 @@ function henryAsync<T>(load: Promise<T | null>, build: (b: T) => (Node | null)[]
   return box;
 }
 
-function verseText(i: number): string {
-  return bible.text[i] ?? "";
+// Psalm 119's acrostic letters ("נ NUN.") are Hebrew script inside English text;
+// tag them so screen readers switch language (WCAG 3.1.2).
+const HEBREW = /[\u0590-\u05FF]+/g;
+function verseText(i: number): string | Node {
+  const text = bible.text[i] ?? "";
+  if (!/[\u0590-\u05FF]/.test(text)) return text;
+  const out = document.createDocumentFragment();
+  let at = 0;
+  for (const m of text.matchAll(HEBREW)) {
+    out.append(text.slice(at, m.index), h("span", { lang: "he" }, m[0]));
+    at = m.index! + m[0].length;
+  }
+  out.append(text.slice(at));
+  return out;
 }
 
 // ---------- views ----------
@@ -150,7 +162,8 @@ function viewContents(): [string, Node[]] {
 
 function jumpForm(): HTMLElement {
   const input = h("input", { id: "jump", name: "q", type: "text", autocomplete: "off", spellcheck: "false", "aria-describedby": "jump-hint" });
-  const err = h("p", { id: "jump-error", class: "error", hidden: true });
+  // Always in the page and empty until needed, so setting its text is announced (WCAG 4.1.3).
+  const err = h("p", { id: "jump-error", class: "error", role: "alert" });
   const form = h("form", { class: "jump", role: "search" },
     h("label", { for: "jump" }, "Go to a passage"),
     h("p", { id: "jump-hint", class: "muted" }, "For example: John 3:16, Psalm 23, or Romans."),
@@ -161,8 +174,10 @@ function jumpForm(): HTMLElement {
     const q = input.value.trim();
     const i = q ? parseRef(bible, q) : null;
     if (i === null) {
-      err.textContent = q ? `No passage matches “${q}”. Try a book name with a chapter and verse, such as John 3:16.` : "Type a passage first, such as John 3:16.";
-      err.hidden = false;
+      const msg = q ? `No passage matches “${q}”. Try a book name with a chapter and verse, such as John 3:16.` : "Type a passage first, such as John 3:16.";
+      // Clear first so the same message is announced again on a second try.
+      err.textContent = "";
+      setTimeout(() => { err.textContent = msg; }, 50);
       input.setAttribute("aria-invalid", "true");
       input.setAttribute("aria-describedby", "jump-hint jump-error");
       input.focus();
