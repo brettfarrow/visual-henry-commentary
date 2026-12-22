@@ -62,7 +62,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
   const panelH = () => (window.innerWidth <= 720 && !$("dossier").hidden ? window.innerHeight * 0.42 : 0);
 
   function resize() {
-    chipBox = null;
+    chipBox = null; logoBox = null; homeScale = 0;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
@@ -106,6 +106,7 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     if (now - fpsT > 500) { fps = Math.round((frames * 1000) / (now - fpsT)); frames = 0; fpsT = now; }
     readout();
     updateChipCover();
+    updateLogoCover();
     if (flying || animating) request();
   }
 
@@ -120,7 +121,25 @@ function start(bible: Bible, henry: Henry | null, L: Layout) {
     if (covered !== chipsCovered) { chipsCovered = covered; chips.classList.toggle("covered", covered); }
   }
 
+  /**
+   * Fade the HENRY//CODEX logo (and its cursor) once the map is zoomed in past the home
+   * view, or whenever a book is drawn under it, the same way the chips fade.
+   * visibility:hidden also takes it out of the accessibility tree while it's gone.
+   */
+  let logoBox: Box | null = null, logoHidden = false, homeScale = 0;
+  function updateLogoCover() {
+    const logo = document.querySelector<HTMLElement>(".logo");
+    if (!logo) return;
+    logoBox ??= buttonsBox(logo.parentElement!);
+    homeScale ||= home().scale;
+    if (!logoBox) return;
+    const hide = cam.scale > homeScale * 1.12 || isCovered(L, cam, logoBox);
+    if (hide !== logoHidden) { logoHidden = hide; logo.classList.toggle("covered", hide); }
+  }
+
+  const phoneWidth = window.matchMedia("(max-width: 720px)");
   function readout() {
+    if (phoneWidth.matches) return; // hidden on phones (style.css), so skip the per-frame write
     const cellPx = CELL_W * cam.scale;
     const lod = con.root ? `RX  DEPTH ${con.focus?.depth ?? 0}` : cellPx < 2.5 ? "L0  CANON" : cellPx < 24 ? "L1  BOOK" : cellPx < 90 ? "L2  CHAPTER" : "L3  VERSE";
     const center = hitVerse(bible, L, cam.cx, cam.cy);

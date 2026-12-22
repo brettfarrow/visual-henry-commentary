@@ -16,11 +16,15 @@ canvas#map.grab { cursor: grabbing; }
 .hud-bottom { bottom: 0; justify-content: space-between; align-items: flex-end; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .logo { font-weight: 700; letter-spacing: .14em; font-size: 15px; color: var(--cyan); text-shadow: 0 0 12px rgba(63,224,255,.45); }
 .logo span { color: var(--signal); }
+/* like the chips: fade out once the map is zoomed in or a book sits under it (set from the render loop) */
+.logo { transition: opacity .18s, visibility .18s; }
+.logo.covered { opacity: 0; visibility: hidden; }
 .cursor { display: inline-block; width: .55em; height: 1em; margin-left: 4px; background: var(--cyan); vertical-align: -2px; animation: blink 1.05s steps(1) 4; } /* 4 blinks, ~4.2s: WCAG 2.2.2 allows blinking up to 5s */
 @keyframes blink { 50% { opacity: 0; } }
 .goto { display: flex; align-items: center; gap: 6px; padding: 0 1px; }
 .goto label { color: var(--cyan); font-size: 11px; letter-spacing: .1em; }
 .goto input { background: transparent; border: 0; outline: 0; color: var(--ink); font: 13px var(--mono); width: 150px; caret-color: var(--signal); }
+.goto input::placeholder { color: rgba(190,230,245,.62); opacity: 1; }
 .chips { top: 64px; display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; gap: 6px;
   padding-top: max(64px, calc(env(safe-area-inset-top) + 52px)); }
 .chips[hidden] { display: none; }
@@ -28,12 +32,12 @@ canvas#map.grab { cursor: grabbing; }
 .chips { transition: opacity .18s, visibility .18s; }
 .chips.covered { opacity: 0; visibility: hidden; }
 .chips button, .toggles button, .d-actions button {
-  font: 11px var(--mono); letter-spacing: .08em; color: var(--cyan); background: rgba(6,14,24,.75);
-  border: 1px solid rgba(63,224,255,.35); padding: 5px 9px; cursor: pointer; }
+  font: 11px var(--mono); letter-spacing: .08em; color: var(--cyan); background: rgba(6,14,24,.94);
+  border: 1px solid rgba(63,224,255,.45); padding: 5px 9px; cursor: pointer; }
 .chips button:hover, .toggles button:hover { border-color: var(--cyan); }
 .toggles { display: flex; gap: 6px; }
-.toggles button.on { background: rgba(63,224,255,.16); color: #fff; }
-.readout { font-size: 10.5px; line-height: 1.55; color: var(--dim); letter-spacing: .06em; white-space: pre; text-shadow: 0 0 6px #000; }
+.toggles button.on { background: linear-gradient(rgba(63,224,255,.16), rgba(63,224,255,.16)) rgba(6,14,24,.94); color: #fff; }
+.readout { font-size: 10.5px; line-height: 1.55; color: rgba(190,230,245,.78); letter-spacing: .06em; white-space: pre; min-width: 37ch; padding: 1px 4px; }
 .readout b { color: var(--cyan); font-weight: 600; }
 
 /* Cut-corner frames: an SVG border image draws the whole frame, fill included, so the
@@ -41,7 +45,9 @@ canvas#map.grab { cursor: grabbing; }
    trim the border off the diagonals). The border is as wide as the corner, so content
    never reaches the cut-off triangles. */
 .dossier, .reader { border: 16px solid transparent; border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34'%3E%3Cpath d='M14 0H34V20L20 34H0V14Z' fill='rgb(5,12,21)' fill-opacity='.97'/%3E%3Cpath d='M14 0H34V20L20 34H0V14ZM14.63 1H33V19.37L19.37 33H1V14.63Z' fill-rule='evenodd' fill='rgb(63,224,255)' fill-opacity='.4'/%3E%3C/svg%3E") 16 fill / 16px stretch; background: none; }
-.goto { border: 10px solid transparent; border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M8 0H22V14L14 22H0V8Z' fill='rgb(6,14,24)' fill-opacity='.8'/%3E%3Cpath d='M8 0H22V14L14 22H0V8ZM8.63 1H21V13.37L13.37 21H1V8.63Z' fill-rule='evenodd' fill='rgb(63,224,255)' fill-opacity='.45'/%3E%3C/svg%3E") 10 fill / 10px stretch; background: none; }
+/* GOTO and the readout sit on a near-opaque frame (.94) so their text stays readable over the
+   brightest map cells: worst case about 10.8:1 for cyan and 8.3:1 for the readout text. */
+.goto, .readout { border: 10px solid transparent; border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M8 0H22V14L14 22H0V8Z' fill='rgb(6,14,24)' fill-opacity='.94'/%3E%3Cpath d='M8 0H22V14L14 22H0V8ZM8.63 1H21V13.37L13.37 21H1V8.63Z' fill-rule='evenodd' fill='rgb(63,224,255)' fill-opacity='.45'/%3E%3C/svg%3E") 10 fill / 10px stretch; background: none; }
 
 /* Key to the Henry section brackets, opened from the KEY button */
 .legend { position: fixed; z-index: 4; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 38px);
@@ -185,8 +191,7 @@ canvas#map.grab { cursor: grabbing; }
   .hud-bottom { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
   .toggles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .toggles button { min-height: 44px; padding: 0 4px; font-size: 12px; }
-  .hud-bottom .readout { font-size: 10px; text-shadow: none; }
-  .legend { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px); }
+  .hud-bottom .readout { display: none; } /* level/zoom/FPS readout: desktop only */
 }
 @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } .dossier { transition: none; } }
 .credit { font-size: 9.5px; color: var(--faint); margin: 16px 0 0; letter-spacing: .04em; }
